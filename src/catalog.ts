@@ -1,4 +1,11 @@
 import type { Asset } from './network.ts'
+// Separate, public Testnet listassets records checked December 14, 2026.
+export const testCatalog: Asset[] = [
+  { name: 'EVRLIGHT_DEMO', amount: '1000', units: 0, reissuable: 1, block_height: 1730045 },
+  { name: 'EVRLIGHT_TEST', amount: '1000', units: 0, reissuable: 1, block_height: 1729260 },
+  { name: 'EVRLIGHT_DEMO#EvrLight', amount: '1', units: 0, reissuable: 0, block_height: 1730187 },
+  { name: 'EVRMOR', amount: '1', units: 0, reissuable: 1, block_height: 30442 },
+]
 // Public mainnet listassets records checked December 14, 2026. No account, holder, order or price data.
 export const catalog: Asset[] = [
   { name: 'EVRUS', amount: '1000000000', units: 0, reissuable: 1, block_height: 1823852 },

@@ -23,9 +23,13 @@ const titles = {
   receipt: 'Transaction status',
 }
 const fragment = location.hash.startsWith('#offer=') ? location.hash.slice(0, 1600) : ''
-if (location.hash || location.search) history.replaceState(null, '', location.pathname)
+const testnet = location.hash === '#testnet' || fragment.startsWith('#offer=test.')
+function rememberNetwork(net: Net) {
+  history.replaceState(null, '', location.pathname + (net === 'test' ? '#testnet' : ''))
+}
+if (location.hash || location.search) rememberNetwork(testnet ? 'test' : 'main')
 function App() {
-  const [net, network] = useState<Net>(fragment.startsWith('#offer=test.') ? 'test' : 'main')
+  const [net, network] = useState<Net>(testnet ? 'test' : 'main')
   const [view, page] = useState<'market' | 'wallet'>('market')
   const [dialog, setDialog] = useState<Dialog | null>(
     fragment ? { type: 'import', initial: fragment } : null,
@@ -80,6 +84,12 @@ function App() {
           (n, a) => {
             count(n)
             ack(a)
+          },
+          () => {
+            announce('')
+            tell(
+              'Announcement paused. Check the offered output in Core. A copied offer may still be valid.',
+            )
           },
         )
       : null
@@ -181,6 +191,7 @@ function App() {
     account,
     coins,
     balanceError,
+    active,
     open,
     act(a) {
       open(account ? a : { type: 'login', next: a })
@@ -209,6 +220,7 @@ function App() {
         return
       }
       clear()
+      rememberNetwork(n)
       network(n)
       headSet(undefined)
       isOffline(false)
@@ -226,13 +238,13 @@ function App() {
     share(s) {
       if (!active()) return
       const c = s ? connect(true) : channel
-      c?.share(s?.raw || '')
+      c?.share(s)
       announce(s?.raw || '')
     },
     spent(inputs) {
       if (!active()) return
       if (offers.some((o) => o.raw === shared && inputs.some((c) => ref(o.coin) === ref(c)))) {
-        channel?.share('')
+        channel?.share(null)
         announce('')
       }
       setOffers((old) => old.filter((o) => !inputs.some((c) => ref(o.coin) === ref(c))))

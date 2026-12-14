@@ -20,7 +20,7 @@ import {
   type Plan,
   type Sale,
 } from './evr.ts'
-import { broadcast, checkCoins, inspect, metadata, status } from './network.ts'
+import { broadcast, checkCoins, inspect, metadata, status, UncertainBroadcast } from './network.ts'
 import { readLink, shareLink } from './peers.ts'
 import {
   Button,
@@ -295,6 +295,7 @@ export function Compose({ app, action }: Props & { action: Trade }) {
     [signed, setSigned] = useState(''),
     [ready, approve] = useState('')
   const [reviewed, review] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
   const { busy, error, run, fail } = useTask()
   const prepare = () =>
     run(async () => {
@@ -318,7 +319,7 @@ export function Compose({ app, action }: Props & { action: Trade }) {
       await checkCoins(net, p.coins)
       setPlan(p)
     })
-  if (!coins)
+  if (!coins && !plan)
     return (
       <>
         <p>{app.balanceError || 'Checking your address with Evrmore…'}</p>
@@ -361,7 +362,9 @@ export function Compose({ app, action }: Props & { action: Trade }) {
                       ? 'Select an asset output'
                       : 'EVR · ' +
                         amount(
-                          coins.filter((c) => c.asset === 'EVR').reduce((s, c) => s + c.value, 0n),
+                          (coins || [])
+                            .filter((c) => c.asset === 'EVR')
+                            .reduce((s, c) => s + c.value, 0n),
                           true,
                         ) +
                         ' available'}
@@ -479,7 +482,15 @@ export function Compose({ app, action }: Props & { action: Trade }) {
           )}
           <p>
             In the Core debug console, decode first. Check every input, amount and destination
-            against your wallet, including change to {shorten(account)}. Stop if anything differs.
+            against your wallet, including change to {shorten(account)}. Stop if anything differs.{' '}
+            <a
+              class="link"
+              href={source + '/docs/review.md'}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Verify with your own node
+            </a>
           </p>
           <details>
             <summary>Check inputs and outputs</summary>
@@ -538,6 +549,7 @@ export function Compose({ app, action }: Props & { action: Trade }) {
                     verifySigned(plan, hex, net, maker)
                     if (maker) {
                       const sale = verifySale(plan.coins[0], hex, net)
+                      await checkCoins(net, plan.coins)
                       app.save(sale)
                       app.open({ type: 'sale', sale })
                     } else approve(hex)
@@ -573,25 +585,43 @@ export function Compose({ app, action }: Props & { action: Trade }) {
             retrying.
           </Note>
           <ErrorText error={error} />
-          <Button
-            busy={busy}
-            onClick={() =>
-              run(async () => {
-                await broadcast(net, ready, plan.coins)
-                app.spent(plan.coins)
-                app.open({ type: 'receipt', id })
-              })
-            }
-          >
-            Broadcast on {netName(net)}
-          </Button>
-          <details>
-            <summary>Broadcast from Core instead</summary>
-            <CopyBox value={'sendrawtransaction ' + ready} label="Use only once" />
-            <button class="link" onClick={() => app.open({ type: 'receipt', id })}>
-              Check transaction
-            </button>
-          </details>
+          {uncertain ? (
+            <Button onClick={() => app.open({ type: 'receipt', id })}>
+              Check transaction status
+            </Button>
+          ) : (
+            <>
+              <Button
+                busy={busy}
+                onClick={() =>
+                  run(async () => {
+                    try {
+                      await broadcast(net, ready, plan, account, app.active)
+                    } catch (e) {
+                      if (e instanceof UncertainBroadcast) {
+                        setUncertain(true)
+                        app.spent(plan.coins)
+                      }
+                      throw e
+                    }
+                    app.spent(plan.coins)
+                    app.open({ type: 'receipt', id })
+                  })
+                }
+              >
+                Broadcast on {netName(net)}
+              </Button>
+              {!busy && (
+                <details>
+                  <summary>Broadcast from Core instead</summary>
+                  <CopyBox value={'sendrawtransaction ' + ready} label="Use only once" />
+                  <button class="link" onClick={() => app.open({ type: 'receipt', id })}>
+                    Check transaction
+                  </button>
+                </details>
+              )}
+            </>
+          )}
         </>
       )}
     </>
@@ -602,6 +632,7 @@ export function Receipt({ app, id }: Props & { id: string }) {
   const { run, error, busy } = useTask()
   const reload = () =>
     run(async () => {
+      set(undefined)
       set(await status(app.net, id))
       app.refresh()
     })
@@ -614,7 +645,7 @@ export function Receipt({ app, id }: Props & { id: string }) {
       <Pair label="Confirmations">{n ?? 'Unknown'}</Pair>
       <p>
         {n
-          ? 'Confirmed on the Evrmore chain.'
+          ? 'The public node reports this transaction in a block. Confirm the ID and amounts in your own Core wallet.'
           : 'Wait for confirmation in Core before treating payment as final.'}
       </p>
       <ErrorText error={error} />

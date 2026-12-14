@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { randomInt } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { review } from '../review.mjs'
 import {
   challenge,
   authenticate,
@@ -85,7 +86,7 @@ try {
     await delay(200)
   }
   assert(ready, 'Local regtest did not start.')
-  a('generate', 432)
+  a('generate', Number(process.env.EVR_BLOCKS || 1500))
   const maker = a('getnewaddress'),
     buyer = b('getnewaddress')
   const c = challenge(maker, net, 'https://localhost')
@@ -100,6 +101,28 @@ try {
   const asset = utxo(maker, 'MAPLE'),
     funds = utxo(buyer, 'EVR')
   const order = createSale(asset, 25n * COIN, net)
+  const offerIntent = {
+    network: net,
+    action: 'sell',
+    owner: maker,
+    asset: 'MAPLE',
+    quantity: '300',
+    price: '25',
+    outpoint: asset.txid + ':' + asset.index,
+  }
+  const checked = review(a, offerIntent, serialize(order.tx))
+  assert.equal(
+    checked.command,
+    'signrawtransaction ' + serialize(order.tx) + ' null null "SINGLE|ANYONECANPAY"',
+  )
+  for (const change of [
+    { price: '20' },
+    { quantity: '299' },
+    { owner: buyer },
+    { outpoint: funds.txid + ':0' },
+    { network: 'test' },
+  ])
+    assert.throws(() => review(a, { ...offerIntent, ...change }, serialize(order.tx)))
   const raw = a(
     'signrawtransaction',
     serialize(order.tx),
@@ -114,6 +137,31 @@ try {
   assert.throws(() => verifySale(asset, a('signrawtransaction', serialize(order.tx)).hex, net))
   console.log('PASS  Maker partial, altered price and wrong sighash rejection')
   const plan = spend([funds], buyer, net, { sale })
+  const purchaseIntent = { ...offerIntent, action: 'buy', owner: buyer, recipient: maker }
+  assert.equal(
+    review(b, purchaseIntent, serialize(plan.tx)).command,
+    'signrawtransaction ' + serialize(plan.tx),
+  )
+  for (const tamper of [
+    (tx) => (tx.outputs[1].script = tx.outputs[0].script),
+    (tx) => (tx.outputs[1].value -= COIN),
+    (tx) => tx.outputs[0].value++,
+    (tx) =>
+      (tx.outputs[2].script = tx.outputs[2].script.replace(
+        tx.outputs[1].script,
+        tx.outputs[0].script,
+      )),
+    (tx) => tx.outputs.push({ ...tx.outputs[1], value: 1000n }),
+    (tx) => tx.inputs.push(tx.inputs[1]),
+  ]) {
+    const proposal = structuredClone(plan.tx)
+    tamper(proposal)
+    assert.throws(() => review(b, purchaseIntent, serialize(proposal)))
+  }
+  assert.throws(() => review(b, { ...purchaseIntent, maxFee: '0.00001' }, serialize(plan.tx)))
+  console.log(
+    'PASS  Independent Core review of maker and buyer intent, destinations, asset, change and fee cap',
+  )
   const signed = b('signrawtransaction', serialize(plan.tx))
   assert(signed.complete, JSON.stringify(signed.errors))
   const id = verifySigned(plan, signed.hex, net)
@@ -145,6 +193,17 @@ try {
   verifySigned(stale, staleRaw, net)
   const send = (request) => {
     const tx = spend([utxo(buyer, 'EVR')], buyer, net, request)
+    const lot = request.asset
+    const terms = {
+      network: net,
+      action: request.to === buyer ? 'reclaim' : 'send',
+      owner: buyer,
+      recipient: request.to,
+      asset: lot?.asset || 'EVR',
+      outpoint: lot ? lot.txid + ':' + lot.index : undefined,
+      quantity: String(request.value / COIN),
+    }
+    review(b, terms, serialize(tx.tx))
     const final = b('signrawtransaction', serialize(tx.tx))
     verifySigned(tx, final.hex, net)
     assert.equal(b('sendrawtransaction', final.hex), txid(final.hex))

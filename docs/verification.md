@@ -17,7 +17,9 @@ The last command fetches the public files over HTTPS and compares their decoded 
 
 ## Isolated settlement and browser tests
 
-The reference daemon is [Evrmore Core v1.1](https://github.com/EvrmoreOrg/Evrmore/releases/tag/v1.1), revision `0a7ba5aed4f322eaa54af2a11a7658ce6e4ab41b`. Verify the archive against the upstream release hashes before using it. The Linux x86-64 archive tested had SHA-256 `4599cf034968e4d62aefd98efd23907c265cd267a192590a5ed707cf9361dae6`.
+The mainnet reference daemon for isolated tests is [Evrmore Core v1.1](https://github.com/EvrmoreOrg/Evrmore/releases/tag/v1.1), revision `0a7ba5aed4f322eaa54af2a11a7658ce6e4ab41b`. Verify the archive against the upstream release hashes before using it. The Linux x86-64 archive tested had SHA-256 `4599cf034968e4d62aefd98efd23907c265cd267a192590a5ed707cf9361dae6`.
+
+Also test [Core 2.0.0test](https://github.com/EvrmoreOrg/Evrmore/releases/tag/v2.0.0test) on Testnet and regtest only. The Linux x86-64 archive used for these checks has SHA-256 `a71ffead53f3efb0b0f4ff889061f382b3d584d34b001e095c0e84239c548585`. Its Windows x86-64 zip has SHA-256 `21b905a396aeef4a258dd9c63b20db3a74642e9281f920ba4b7bc44b7f9c3810`. Regtest defaults to 1,500 blocks so the upgraded issuance format is exercised. Repeat with `EVR_BLOCKS=432` to cover pre-activation assets.
 
 Set EVR_BIN to the directory containing evrmored and evrmore-cli. Use an isolated development environment. The scripts select regtest, fresh temporary directories, independent wallet files, disabled peer discovery and no inbound P2P listener. No live wallet or chain is required.
 
@@ -39,7 +41,7 @@ The scripts expect the operating system libraries required by Playwright. Set CH
 | --- | --- |
 | Protocol | Address checks, compact signature variants, challenge lifetime and scope, exact amounts, parent binding, asset types, change, fees, malformed encodings, links and transport signatures |
 | Core regtest | Maker signature flags, altered price and change, mined 300 MAPLE for 25 EVR, exact balances, reclaim, stale purchase rejection, EVR and partial asset sends |
-| Browser | Desktop seller, isolated public-offer simulation, mobile-width buyer, direct link, signed completion, receipt, QR, activity and no web storage or cookies |
+| Browser | Desktop seller, isolated public-offer simulation, mobile-width buyer, direct link, signed completion, dismissal before submission, missing broadcast reply, reclaim, stale link, EVR and fractional asset sends, receipt, QR, activity and no web storage or cookies |
 | Production smoke | Public documents, security policy, byte comparison and read-only chain access. No live orders or real funds are needed. |
 
 ## Publishing

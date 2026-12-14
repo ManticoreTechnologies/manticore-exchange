@@ -1,10 +1,10 @@
 # Manticore Asset Exchange
 
-[Open the exchange](https://manticore-asset-exchange.pages.dev/) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Verify a build](docs/verification.md)
+[Practice on Testnet](https://manticore-asset-exchange.pages.dev/#testnet) · [Open the exchange](https://manticore-asset-exchange.pages.dev/) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Verify a build](docs/verification.md)
 
 A lightweight browser companion to [Evrmore Core](https://evrmorecoin.org/). Explore named assets, inspect one wallet address and trade an exact asset lot for EVR. A buyer and seller settle in one native transaction. Manticore operates the static interface and maintains this source under the [MIT license](LICENSE).
 
-**Public beta.** Use Testnet to rehearse. No independent audit or public-chain settlement is claimed. The tests exercise a real, isolated Core node. A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+**Public beta.** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
 
 ## First trade
 
@@ -35,7 +35,7 @@ No application accounts, backend order book, analytics, cookies, browser databas
 - Current evergreen browsers with HTTPS, Web Crypto randomness, BigInt and native dialogs. Signatures can be copied between devices. Full signing requires access to Core.
 - Standard P2PKH addresses, ordinary root assets, subassets and compatible unique names. No restricted, qualifier, owner or toll-bearing offers. Unsupported classes need a compatible wallet.
 - Fixed-price asset-for-EVR sales, one output per lot, no exchange fee, no automatic expiry. One public announcement per tab. Peer discovery is best effort.
-- A dated directory sample comes from mainnet registry data. Search uses the public node, up to 40 results per prefix. Directory entries are independent of offer availability.
+- Each network has a dated sample from its own registry. Search uses the public node, up to 40 results per prefix. Directory entries are independent of offer availability.
 - No portfolio valuation, private buyer restrictions, account recovery, fiat service, escrow, automated exchange, smart contract or off-chain balance.
 
 ## Run locally

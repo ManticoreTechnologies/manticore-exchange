@@ -2,7 +2,7 @@ import { schnorr } from '@noble/curves/secp256k1.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex as hex, hexToBytes as bytes, utf8ToBytes } from '@noble/hashes/utils.js'
 import { check, partial, type Sale } from './evr.ts'
-import { inspect, type Net } from './network.ts'
+import { checkCoins, inspect, type Net } from './network.ts'
 
 const urls = ['wss://relay.damus.io', 'wss://nos.lol']
 const kind = 24318
@@ -22,13 +22,14 @@ const digest = (p: Omit<Event, 'id' | 'sig'>) =>
 // Transport keys exist only in RAM. Only a valid Core signature can authorize an offer.
 export function announce(net: Net, raw: string, secret: Uint8Array) {
   partial(raw)
+  const created_at = now()
   const p = {
     pubkey: hex(schnorr.getPublicKey(secret)),
-    created_at: now(),
+    created_at,
     kind,
     tags: [
       ['t', channel(net)],
-      ['expiration', String(now() + 120)],
+      ['expiration', String(created_at + 120)],
     ],
     content: raw,
   }
@@ -36,13 +37,30 @@ export function announce(net: Net, raw: string, secret: Uint8Array) {
   return { ...p, id: hex(d), sig: hex(schnorr.sign(d, secret)) }
 }
 export function validate(net: Net, e: Event) {
-  check(e.kind === kind && Number.isInteger(e.created_at) && Math.abs(now() - e.created_at) <= 120)
   check(
-    e.tags.length === 2 &&
+    e.kind === kind &&
+      Number.isSafeInteger(e.created_at) &&
+      e.created_at <= now() + 15 &&
+      e.created_at > now() - 120,
+  )
+  check(
+    typeof e.content === 'string' &&
+      e.content.length < 1200 &&
+      /^[0-9a-f]+$/.test(e.content) &&
+      typeof e.sig === 'string' &&
+      /^[0-9a-f]{128}$/.test(e.sig) &&
+      typeof e.pubkey === 'string' &&
+      /^[0-9a-f]{64}$/.test(e.pubkey) &&
+      Array.isArray(e.tags) &&
+      e.tags.length === 2 &&
+      e.tags.every(
+        (t) => Array.isArray(t) && t.length === 2 && t.every((x) => typeof x === 'string'),
+      ) &&
       e.tags[0][0] === 't' &&
       e.tags[0][1] === channel(net) &&
       e.tags[1][0] === 'expiration' &&
-      Number(e.tags[1][1]) >= now(),
+      e.tags[1][1] === String(e.created_at + 120) &&
+      Number(e.tags[1][1]) > now(),
   )
   const d = digest(e)
   check(hex(d) === e.id && schnorr.verify(bytes(e.sig), d, bytes(e.pubkey)))
@@ -64,6 +82,7 @@ export function join(
   net: Net,
   receive: (s: Sale) => void,
   state: (connected: number, acknowledged: number) => void,
+  onPause: (sale: Sale) => void,
 ) {
   const key = schnorr.keygen().secretKey
   const sub = hex(crypto.getRandomValues(new Uint8Array(8)))
@@ -100,7 +119,7 @@ export function join(
       inflight = true
       try {
         const sale = await inspect(net, raw)
-        if (!closed) {
+        if (!closed && now() < event.created_at + 120) {
           seen.set(raw, now())
           receive(sale)
         }
@@ -111,7 +130,8 @@ export function join(
       /* Invalid announcements and unavailable inputs are never orders. */
     }
   }
-  let shared = ''
+  let shared: Sale | null = null,
+    verifiedAt = 0
   const retries = new Set<ReturnType<typeof setTimeout>>()
   function connect(url: string) {
     if (closed) return
@@ -135,7 +155,7 @@ export function join(
         ]),
       )
       online()
-      if (shared) publish(ws, shared)
+      if (shared && now() - verifiedAt <= 45) publish(ws, shared.raw)
     }
     ws.onmessage = (m) => void onMessage(ws, m.data)
     ws.onclose = () => {
@@ -152,19 +172,35 @@ export function join(
     }
   }
   urls.forEach(connect)
-  const tick = setInterval(() => {
+  const tick = setInterval(async () => {
     budget = 20
     outgoing.clear()
     for (const [s, t] of seen) if (now() - t > 120) seen.delete(s)
-    if (shared) sockets.forEach((s) => publish(s, shared))
+    const current = shared
+    if (!current) return
+    try {
+      await checkCoins(net, [current.coin])
+      if (closed || shared !== current) return
+      verifiedAt = now()
+      accepted.clear()
+      online()
+      sockets.forEach((s) => publish(s, current.raw))
+    } catch {
+      if (closed || shared !== current) return
+      shared = null
+      accepted.clear()
+      online()
+      onPause(current)
+    }
   }, 45000)
   return {
-    share(raw: string) {
-      shared = raw
+    share(sale: Sale | null) {
+      shared = sale
+      verifiedAt = now()
       accepted.clear()
       outgoing.clear()
       online()
-      if (raw) sockets.forEach((s) => publish(s, raw))
+      if (sale) sockets.forEach((s) => publish(s, sale.raw))
     },
     close() {
       closed = true

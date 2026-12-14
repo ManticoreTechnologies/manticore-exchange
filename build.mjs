@@ -36,6 +36,13 @@ const digest = (file, algo, encoding) =>
     .digest(encoding)
 const sri = (f) => 'sha384-' + digest(f, 'sha384', 'base64')
 writeFileSync(
+  'dist/_headers',
+  readFileSync('public/_headers', 'utf8').replace(
+    "script-src 'self'",
+    "script-src '" + sri('app.js') + "'",
+  ),
+)
+writeFileSync(
   'dist/index.html',
   readFileSync('public/index.html', 'utf8')
     .replace('SCRIPT_HASH', sri('app.js'))

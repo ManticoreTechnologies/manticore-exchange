@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-preact'
 import { amount, ref, tradable } from './evr.ts'
-import { catalog } from './catalog.ts'
+import { catalog, testCatalog } from './catalog.ts'
 import { history, metadata, search, type Asset, type Tip } from './network.ts'
 import {
   Button,
@@ -109,9 +109,9 @@ function Directory({ app }: Props) {
     .join('#')
   const list =
     remote ??
-    (app.net === 'main'
-      ? catalog.filter((a) => a.name.toUpperCase().includes(name.toUpperCase()))
-      : [])
+    (app.net === 'main' ? catalog : testCatalog).filter((a) =>
+      a.name.toUpperCase().includes(name.toUpperCase()),
+    )
   const sorted = !sort
     ? list
     : [...list].sort(
@@ -233,7 +233,7 @@ function Directory({ app }: Props) {
             ? 'Evrmore RPC · up to 40 results'
             : app.net === 'main'
               ? 'Registry sample · Dec 14, 2026'
-              : 'Evrmore Testnet'}
+              : 'Testnet sample · Dec 14, 2026'}
         </small>
         <div>
           <span>
@@ -507,7 +507,7 @@ export function WalletPage({ app }: Props) {
             {assets.map((c) => (
               <div class="holding" key={ref(c)}>
                 <Token name={c.asset} />
-                <span class="clip">
+                <span class="clip" title={c.asset}>
                   {c.asset}
                   <small>
                     {shorten(c.txid)}:{c.index}

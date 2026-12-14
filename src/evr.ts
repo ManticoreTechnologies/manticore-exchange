@@ -159,9 +159,20 @@ class Reader {
   }
 }
 export function parseTx(raw: string): Tx {
-  check(raw.length > 18 && raw.length <= 2000000 && /^[0-9a-fA-F]+$/.test(raw))
+  return decodeTransaction(raw, false)
+}
+function decodeTransaction(raw: string, parent: boolean): Tx {
+  check(
+    typeof raw === 'string' &&
+      raw.length > 18 &&
+      raw.length <= 2000000 &&
+      /^[0-9a-fA-F]+$/.test(raw),
+  )
   const r = new Reader(bytes(raw)),
     version = Number(r.int())
+  // Witness data is excluded from the parent txid. Our own spends must be legacy.
+  const witness = parent && r.data[r.cursor] === 0
+  if (witness) check(r.int(2) === 256n)
   const inputs = Array.from({ length: r.count(15000) }, () => ({
     txid: hex(r.take(32).slice().reverse()),
     index: Number(r.int()),
@@ -172,6 +183,15 @@ export function parseTx(raw: string): Tx {
     value: r.int(8),
     script: r.field(),
   }))
+  if (witness) {
+    let entries = 0
+    for (const _ of inputs) {
+      const count = r.count()
+      entries += count
+      for (let j = 0; j < count; j++) r.take(r.count())
+    }
+    check(entries > 0)
+  }
   const lock = Number(r.int())
   r.end()
   check(inputs.length && outputs.length)
@@ -192,6 +212,7 @@ export function serialize(t: Tx) {
   )
 }
 export const txid = (raw: string) => hex(hash(bytes(raw)).reverse())
+export const parentId = (raw: string) => txid(serialize(decodeTransaction(raw, true)))
 export const ref = (c: Outpoint) => c.txid + ':' + c.index
 export function tradable(name: string) {
   // Ordinary fungible assets, subassets and unique assets. No ownership or policy tokens.
@@ -209,9 +230,9 @@ function transfer(dest: string, name: string, n: bigint) {
 export function assetData(script: string) {
   check(/^76a914[0-9a-f]{40}88acc0.*75$/.test(script), 'Expected an Evrmore asset output.')
   const r = new Reader(bytes(script.slice(52, -2)))
-  let len = Number(r.int(1))
-  if (len === 76) len = Number(r.int(1))
-  check(len <= 255)
+  const push = Number(r.int(1))
+  const len = push === 76 ? Number(r.int(1)) : push
+  check(push > 0 && push <= 76 && (push !== 76 || len >= 76))
   const a = new Reader(r.take(len))
   r.end()
   const op = hex(a.take(4))
@@ -219,16 +240,24 @@ export function assetData(script: string) {
     ['65767274', '65767271', '65767272', '6576726f'].includes(op),
     'Unsupported asset operation.',
   )
+  // Core's toll upgrade prefixes issue/reissue metadata with LE uint32 0xABCDEF01.
+  // Transfers and ownership tokens still start directly with a CompactSize name.
+  const issuance = op === '65767271',
+    reissue = op === '65767272'
+  if ((issuance || reissue) && hex(a.data.subarray(4, 8)) === '01efcdab') a.take(4)
   const name = String.fromCharCode(...a.take(a.count(64)))
   const value = op === '6576726f' ? COIN : a.int(8)
+  if (issuance || reissue) a.take(issuance ? 3 : 2)
+  if (op === '6576726f') a.end()
   check(/^[\x21-\x7e]+$/.test(name) && value > 0n && value <= MAX)
   return { name, value }
 }
 // Integrity of payment inputs does not depend on values from the address index.
 // Rehash the parent, inspect its exact output and check the live UTXO separately.
 export function verifyParent(c: Coin, raw: string, net: Network) {
-  check(txid(raw) === c.txid, 'The node supplied a different parent transaction.')
-  const out = parseTx(raw).outputs[c.index]
+  const parent = decodeTransaction(raw, true)
+  check(txid(serialize(parent)) === c.txid, 'The node supplied a different parent transaction.')
+  const out = parent.outputs[c.index]
   const destination = p2pkh(c.address, net)
   check(
     out && out.script === c.script && c.value > 0n && c.value <= MAX,
@@ -286,6 +315,7 @@ export function createSale(c: Coin, price: bigint, net: Network): Plan {
     tradable(c.asset) && c.value > 0n && c.value <= MAX,
     'Select one transferable asset output.',
   )
+  checkAsset(c, net)
   check(price >= 1000n && price <= MAX, 'Enter a total price of at least 0.00001 EVR.')
   return {
     coins: [c],
@@ -297,6 +327,13 @@ export function createSale(c: Coin, price: bigint, net: Network): Plan {
       outputs: [{ value: price, script: p2pkh(c.address, net) }],
     },
   }
+}
+function checkAsset(c: Coin, net: Network) {
+  const a = assetData(c.script)
+  check(
+    c.script.startsWith(p2pkh(c.address, net)) && a.name === c.asset && a.value === c.value,
+    'The asset input does not match the selected output.',
+  )
 }
 export function partial(raw: string) {
   check(raw.length < 1200, 'Offer is too large.')
@@ -321,6 +358,13 @@ export function verifySigned(plan: Plan, raw: string, net: Network, maker = fals
   const t = parseTx(raw),
     expected = plan.tx
   check(t.inputs.length === expected.inputs.length && plan.coins.length === t.inputs.length)
+  const first = plan.coins[0]
+  if (maker || expected.inputs[0].sig) {
+    const sale = createSale(first, expected.outputs[0].value, net)
+    check(expected.outputs[0].script === sale.tx.outputs[0].script, 'Incorrect seller payment.')
+    if (maker) check(serialize(expected) === serialize(sale.tx))
+  }
+  if (!maker) checkSettlement(plan, net)
   const clean = { ...t, inputs: t.inputs.map((v, i) => ({ ...v, sig: expected.inputs[i].sig })) }
   check(
     serialize(clean) === serialize(expected),
@@ -332,6 +376,55 @@ export function verifySigned(plan: Plan, raw: string, net: Network, maker = fals
     validateSignature(t, i, plan.coins[i], maker || preset ? 131 : 1, net)
   })
   return txid(raw)
+}
+// Check conservation and change separately from the coin selection algorithm.
+// In particular a maker-only partial can never be submitted as a complete spend.
+function checkSettlement({ coins, tx, fee }: Plan, net: Network) {
+  const owner = coins[coins.length - 1].address,
+    change = p2pkh(owner, net)
+  const buy = !!tx.inputs[0].sig
+  const asset = coins[0].asset === 'EVR' ? undefined : coins[0]
+  check(
+    tx.version === 2 &&
+      tx.lock === 0 &&
+      coins.length <= 17 &&
+      new Set(coins.map(ref)).size === coins.length,
+  )
+  check(coins[coins.length - 1].asset === 'EVR' && (!buy || (asset && asset.address !== owner)))
+  let paid = 0n,
+    returned = 0n
+  coins.forEach((c, i) => {
+    check(ref(c) === ref(tx.inputs[i]) && tx.inputs[i].sequence === 0xffffffff)
+    check((buy && i === 0) || (!tx.inputs[i].sig && c.address === owner))
+    if (c === asset) checkAsset(c, net)
+    else {
+      check(c.asset === 'EVR' && c.script === change && c.value > 0n && c.value <= MAX)
+      paid += c.value
+    }
+  })
+  let units = 0n,
+    other = 0
+  for (const o of tx.outputs) {
+    if (o.value) {
+      check(/^76a914[0-9a-f]{40}88ac$/.test(o.script) && o.value >= 1000n && o.value <= MAX)
+      if (o.script !== change) {
+        check(buy ? o === tx.outputs[0] : !asset)
+        other++
+      }
+      returned += o.value
+    } else {
+      check(asset)
+      const a = assetData(o.script)
+      check(o.script === transfer(o.script.slice(0, 50), asset.asset, a.value))
+      if (!o.script.startsWith(change)) {
+        check(!buy)
+        other++
+      }
+      units += a.value
+    }
+  }
+  check(other <= 1 && units === (asset?.value ?? 0n), 'Unexpected recipient or asset change.')
+  check(fee > 0n && fee <= 5000000n && paid - returned === fee, 'Fee or change mismatch.')
 }
 export function verifySale(c: Coin, raw: string, net: Network): Sale {
   const price = partial(raw).outputs[0].value
@@ -350,6 +443,7 @@ export function spend(
   let needed = 0n
   if ('sale' in request) {
     const s = verifySale(request.sale.coin, request.sale.raw, net)
+    check(s.price === request.sale.price, 'The displayed price differs from the signed price.')
     check(s.coin.address !== owner, 'This is your offer. Reclaim its output to cancel.')
     const offer = partial(s.raw)
     tx.inputs.push(...offer.inputs)
@@ -363,6 +457,7 @@ export function spend(
     check(value > 0n && value <= MAX)
     if (asset) {
       check(asset.address === owner && value <= asset.value, 'Amount exceeds this output.')
+      checkAsset(asset, net)
       coins.push(asset)
       tx.inputs.push(input(asset))
       tx.outputs.push({ value: 0n, script: transfer(dest, asset.asset, value) })
@@ -393,7 +488,9 @@ export function spend(
       tx.outputs.splice('sale' in request ? 1 : 0, 0, { value: leftover, script: change })
     const actual = withChange ? fee : fee + leftover
     check(actual <= 5000000n, 'Fee exceeds the 0.05 EVR limit.')
-    return { tx, coins, fee: actual }
+    const plan = { tx, coins, fee: actual }
+    checkSettlement(plan, net)
+    return plan
   }
   throw new Error(
     'Insufficient confirmed EVR at this address for payment and fees. Consolidate small inputs in Core if needed.',

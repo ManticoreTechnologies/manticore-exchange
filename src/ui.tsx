@@ -31,6 +31,7 @@ export type AppState = {
   account: string
   coins: Coin[] | null
   balanceError: string
+  active: () => boolean
   open: (d: Dialog | null) => void
   login: (a: string, next?: Action) => void
   signout: () => void

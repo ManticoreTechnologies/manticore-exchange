@@ -4,7 +4,7 @@ Manticore Technologies maintains the public beta on the asset-exchange branch. R
 
 ## Before signing
 
-Use a separate address for trading. Check the origin, network and address in your own wallet. Sign only the visible, short-lived sign-in message. Inspect each decoded transaction independently in Core. Check every funding outpoint, the exact lot, destination, change and fee. A raw signing prompt is a spending decision. Stop if any input is unfamiliar. Never paste a command that you do not understand.
+Use a separate address for trading. Check the origin, network and address in your own wallet. Sign only the visible, short-lived sign-in message. Inspect each decoded transaction independently in Core. Use the [local read-only verifier](docs/review.md) to compare the transaction with your own terms. Check every funding outpoint, the exact lot, destination, change and fee. A raw signing prompt is a spending decision. Stop if any input is unfamiliar. Never paste a command that you do not understand.
 
 A signed offer is like a publicly fillable limit order with a single lot and no deadline. A relay expiration is only a visibility hint. Cancellation requires a competing, confirmed spend of the offered output. Keep a copy of the link until you verify the outcome. Never rely on page closure, relay deletion or sign-out as cancellation.
 
@@ -23,6 +23,6 @@ A signed offer is like a publicly fillable limit order with a single lot and no 
 
 ## Release posture
 
-No independent audit, formal verification, public-chain trade or assurance for real-value trading is represented. The isolated two-wallet regression and browser suites cover the intended standard transaction formats. Unusual scripts, new consensus features and wallet-specific signing behavior require additional review. Rehearse with disposable funds on Testnet.
+The release has no independent audit, formal verification or assurance for real-value trading. The isolated two-wallet regression and browser suites cover the intended standard transaction formats. Unusual scripts, new consensus features and wallet-specific signing behavior require additional review. Rehearse with disposable funds on Testnet.
 
 If the hosted code is suspect, stop signing, compare the build with a trusted revision, inspect pending spends and open offers in Core and alert the maintainers. A site rollback cannot revoke a valid signature or reverse a confirmed transfer.

@@ -20,7 +20,14 @@ for (const line of readFileSync('docs/SHA256SUMS', 'utf8').trim().split('\n')) {
     file,
   )
   if (file === 'index.html') {
-    assert(r.headers.get('content-security-policy')?.includes("frame-ancestors 'none'"))
+    const policy = r.headers.get('content-security-policy') || ''
+    assert(policy.includes("frame-ancestors 'none'"))
+    const scriptHash = createHash('sha384').update(readFileSync('dist/app.js')).digest('base64')
+    assert(policy.split(';').some((p) => p.trim() === "script-src 'sha384-" + scriptHash + "'"))
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin')
+    assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-origin')
+    assert.equal(r.headers.get('set-cookie'), null)
     assert.equal(r.headers.get('referrer-policy'), 'no-referrer')
     assert.equal(r.headers.get('x-frame-options'), 'DENY')
   }
