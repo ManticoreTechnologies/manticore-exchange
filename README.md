@@ -51,7 +51,7 @@ npm run build
 npm run preview
 ```
 
-Open [localhost](http://127.0.0.1:4173/). The preview server is local only and does not process Cloudflare headers. Use the network selector before entering an address. No private environment variables are required. See the [verification guide](docs/verification.md) for full-node and browser scenarios.
+Open [localhost](http://127.0.0.1:4173/). The preview server is local only and does not process Cloudflare headers. Use the network selector before entering an address. No private environment variables are required. See the [verification guide](docs/verification.md) for full-node and browser scenarios or [reproduce the public Testnet check](docs/testnet.md) with two disposable wallets.
 
 ## Maintenance
 
