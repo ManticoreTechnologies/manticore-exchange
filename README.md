@@ -4,7 +4,7 @@
 
 A lightweight browser companion to [Evrmore Core](https://evrmorecoin.org/). Explore named assets, inspect one wallet address and trade an exact asset lot for EVR. A buyer and seller settle in one native transaction. Manticore operates the static interface and maintains this source under the [MIT license](LICENSE).
 
-**Public beta.** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+**[0.2.0 community beta](docs/release-0.2.0.md).** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
 
 ## First trade
 
