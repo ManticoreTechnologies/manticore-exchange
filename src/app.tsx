@@ -1,0 +1,328 @@
+import { render } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { ArrowUpRight, ChevronDown, CodeXml, Wallet } from 'lucide-preact'
+import { Market, WalletPage, AssetInfo } from './Market.tsx'
+import { Content } from './trade.tsx'
+import { balances, tip, type Net, type Tip } from './network.ts'
+import { ref, type Coin, type Sale } from './evr.ts'
+import { join } from './peers.ts'
+import { Modal, netName, shorten, source, message, type AppState, type Dialog } from './ui.tsx'
+
+const titles = {
+  login: 'Sign in with Core',
+  accept: 'Review purchase',
+  send: 'Send funds',
+  sell: 'Create offer',
+  import: 'Open an offer',
+  asset: 'Asset details',
+  sale: 'Signed offer',
+  guide: 'How it works',
+  peers: 'Discover peer offers',
+  network: 'Select network',
+  receive: 'Receive',
+  receipt: 'Transaction status',
+}
+const fragment = location.hash.startsWith('#offer=') ? location.hash.slice(0, 1600) : ''
+if (location.hash || location.search) history.replaceState(null, '', location.pathname)
+function App() {
+  const [net, network] = useState<Net>(fragment.startsWith('#offer=test.') ? 'test' : 'main')
+  const [view, page] = useState<'market' | 'wallet'>('market')
+  const [dialog, setDialog] = useState<Dialog | null>(
+    fragment ? { type: 'import', initial: fragment } : null,
+  )
+  const [account, setAccount] = useState('')
+  const [coins, setCoins] = useState<Coin[] | null>(null)
+  const [balanceError, fail] = useState('')
+  const [rev, refresh] = useState(0)
+  const [retry, reload] = useState(0)
+  const [head, headSet] = useState<Tip>()
+  const [offline, isOffline] = useState(false)
+  const [shared, announce] = useState('')
+  const [channel, attach] = useState<ReturnType<typeof join> | null>(null)
+  const [connected, count] = useState(0),
+    [acks, ack] = useState(0)
+  const [offers, setOffers] = useState<(Sale & { expires: number })[]>([])
+  const [notice, tell] = useState('')
+  const epoch = useRef(0)
+  const token = epoch.current
+  const active = () => epoch.current === token
+  function open(d: Dialog | null) {
+    if (active()) {
+      epoch.current++
+      setDialog(d)
+    }
+  }
+  function navigate(v: 'market' | 'wallet') {
+    page(v)
+    window.scrollTo(0, 0)
+  }
+  function save(s: Sale, ttl = Infinity) {
+    setOffers((old) =>
+      [
+        {
+          ...s,
+          expires: old.some((v) => v.raw === s.raw && v.expires === Infinity) ? Infinity : ttl,
+        },
+        ...old.filter((v) => v.raw !== s.raw),
+      ].slice(0, 40),
+    )
+  }
+  function connect(start: boolean) {
+    if (start && channel) return channel
+    channel?.close()
+    count(0)
+    ack(0)
+    announce('')
+    const c = start
+      ? join(
+          net,
+          (s) => save(s, Date.now() + 125000),
+          (n, a) => {
+            count(n)
+            ack(a)
+          },
+        )
+      : null
+    attach(c)
+    if (!start) setOffers((old) => old.filter((v) => v.expires === Infinity))
+    return c
+  }
+  function clear() {
+    connect(false)
+    setAccount('')
+    setCoins(null)
+    fail('')
+    setOffers([])
+    epoch.current++
+    setDialog(null)
+  }
+  useEffect(() => {
+    if (!account) return
+    let timer: ReturnType<typeof setTimeout>
+    const expire = () => {
+      clear()
+      tell('Signed out after 15 minutes of inactivity. Existing offers remain valid.')
+    }
+    let last = Date.now()
+    const reset = () => {
+      if (Date.now() - last >= 900000) {
+        expire()
+        return
+      }
+      last = Date.now()
+      clearTimeout(timer)
+      timer = setTimeout(expire, 900000)
+    }
+    const visibility = () => {
+      if (!document.hidden && Date.now() - last >= 900000) expire()
+    }
+    document.addEventListener('visibilitychange', visibility)
+    const events = ['pointerdown', 'keydown', 'touchstart']
+    events.forEach((e) => window.addEventListener(e, reset))
+    window.addEventListener('pagehide', clear)
+    reset()
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      clearTimeout(timer)
+      events.forEach((e) => window.removeEventListener(e, reset))
+      window.removeEventListener('pagehide', clear)
+    }
+  }, [account, channel])
+  useEffect(() => {
+    let valid = true
+    async function sync() {
+      try {
+        const result = await tip(net)
+        if (valid) {
+          headSet(result)
+          isOffline(false)
+        }
+      } catch {
+        if (valid) isOffline(true)
+      }
+    }
+    void sync()
+    const t = setInterval(() => {
+      if (!document.hidden) void sync()
+    }, 60000)
+    return () => {
+      valid = false
+      clearInterval(t)
+    }
+  }, [net, retry])
+  useEffect(() => {
+    const id = setInterval(
+      () =>
+        setOffers((old) =>
+          old.some((o) => o.expires < Date.now()) ? old.filter((o) => o.expires > Date.now()) : old,
+        ),
+      12000,
+    )
+    return () => clearInterval(id)
+  }, [])
+  useEffect(() => {
+    if (!account) return
+    let valid = true
+    setCoins(null)
+    fail('')
+    balances(net, account)
+      .then((c) => {
+        if (valid) setCoins(c)
+      })
+      .catch((e) => {
+        if (valid) fail(message(e))
+      })
+    return () => {
+      valid = false
+    }
+  }, [account, net, rev])
+  const app: AppState = {
+    net,
+    account,
+    coins,
+    balanceError,
+    open,
+    act(a) {
+      open(account ? a : { type: 'login', next: a })
+    },
+    login(a, next) {
+      if (!active()) return
+      setAccount(a)
+      tell('')
+      open(
+        next?.type === 'accept' && next.sale.coin.address === a
+          ? { type: 'sale', sale: next.sale }
+          : next || null,
+      )
+      if (!next) navigate('wallet')
+    },
+    signout() {
+      clear()
+      navigate('market')
+    },
+    refresh() {
+      if (active()) refresh((r) => r + 1)
+    },
+    switchNet(n) {
+      if (net === n) {
+        open(null)
+        return
+      }
+      clear()
+      network(n)
+      headSet(undefined)
+      isOffline(false)
+      navigate('market')
+    },
+    connect,
+    joined: !!channel,
+    connected,
+    acks,
+    shared,
+    offers,
+    save(s) {
+      if (active()) save(s)
+    },
+    share(s) {
+      if (!active()) return
+      const c = s ? connect(true) : channel
+      c?.share(s?.raw || '')
+      announce(s?.raw || '')
+    },
+    spent(inputs) {
+      if (!active()) return
+      if (offers.some((o) => o.raw === shared && inputs.some((c) => ref(o.coin) === ref(c)))) {
+        channel?.share('')
+        announce('')
+      }
+      setOffers((old) => old.filter((o) => !inputs.some((c) => ref(o.coin) === ref(c))))
+      refresh((r) => r + 1)
+    },
+  }
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => tell(''), 7000)
+    return () => clearTimeout(t)
+  }, [notice])
+  return (
+    <>
+      <header class="top">
+        <div class="wrap topbar">
+          <button
+            class="brand"
+            aria-label="Manticore Asset Exchange home"
+            onClick={() => navigate('market')}
+          >
+            <img src="/manticore.png" alt="Manticore Technologies" />
+          </button>
+          <nav aria-label="Primary">
+            <button class={view === 'market' ? 'selected' : ''} onClick={() => navigate('market')}>
+              Marketplace
+            </button>
+            <button class={view === 'wallet' ? 'selected' : ''} onClick={() => navigate('wallet')}>
+              My wallet
+            </button>
+            <button onClick={() => open({ type: 'guide' })}>How it works</button>
+          </nav>
+          <div class="tools">
+            <button class="status" onClick={() => open({ type: 'network' })}>
+              <i class={offline ? 'dim' : head ? 'online' : ''} />
+              {netName(net)} <ChevronDown size={14} />
+            </button>
+            <button
+              class="button topwallet"
+              onClick={() => (account ? navigate('wallet') : open({ type: 'login' }))}
+            >
+              <Wallet size={17} />
+              {account ? shorten(account) : 'Sign in'}
+            </button>
+          </div>
+        </div>
+      </header>
+      {notice && (
+        <div class="banner" role="status">
+          {notice}
+        </div>
+      )}
+      {net === 'test' && <div class="banner">Testnet · No real funds</div>}
+      <main>
+        {view === 'market' ? (
+          <Market app={app} tip={head} offline={offline} retry={() => reload((v) => v + 1)} />
+        ) : (
+          <WalletPage app={app} />
+        )}
+      </main>
+      <footer class="wrap">
+        <span>
+          Manticore Asset Exchange <span>·</span> Public beta
+        </span>
+        <div>
+          <button onClick={() => open({ type: 'guide' })}>Security &amp; privacy</button>
+          <a href={source} target="_blank" rel="noopener noreferrer">
+            <CodeXml size={16} />
+            Source code
+            <ArrowUpRight size={13} />
+          </a>
+        </div>
+      </footer>
+      {dialog && (
+        <Modal
+          net={net}
+          title={dialog.type === 'send' && dialog.reclaim ? 'Reclaim output' : titles[dialog.type]}
+          key={dialog.type}
+          close={() => open(null)}
+        >
+          {dialog.type === 'asset' ? (
+            <AssetInfo app={app} asset={dialog.asset} />
+          ) : (
+            <Content app={app} d={dialog} />
+          )}
+        </Modal>
+      )}
+    </>
+  )
+}
+const el = document.getElementById('app')!
+if (window.top !== window.self || !window.isSecureContext)
+  el.textContent = 'Open Manticore in a top-level HTTPS browser tab.'
+else render(<App />, el)

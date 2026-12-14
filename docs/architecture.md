@@ -1,0 +1,93 @@
+# Architecture and protocol
+
+## Product boundary
+
+An offer is a seller-authorized partial native transaction. The browser assembles it from a confirmed asset output and a payout to that same owner. A buyer supplies the EVR, adds the exact asset transfer to their own address, and signs the complete transaction. There is no Manticore balance, escrow address, matching engine or settlement key.
+
+```mermaid
+flowchart TD
+    Site["Cloudflare Pages"] -->|Static code| M["Seller tab"]
+    Site -->|Static code| B["Buyer tab"]
+    M <-->|"Review and sign"| MC["Seller Core wallet"]
+    B <-->|"Review and sign"| BC["Buyer Core wallet"]
+    M -->|"Offer fragment or QR"| B
+    M -->|"Optional announcement"| R["Independent relays"]
+    R -->|"Untrusted offer"| B
+    M -->|"Check inputs"| N["Evrmore node"]
+    B -->|"Check inputs and broadcast"| N
+    N -->|"Validated transaction"| C["Evrmore chain"]
+```
+
+The hosted application has no server functions, service worker, storage bindings, wallet RPC connection or API keys. Anyone can build and serve the same static files. Self-hosters can change the two RPC origins in `src/network.ts` and the corresponding connect policy in `public/_headers` to their own HTTPS read and relay proxy. Do not expose wallet RPC or include wallet credentials.
+
+## Authority and persistence
+
+| Item | Source and lifetime | What another party can see |
+| --- | --- | --- |
+| Seed, private keys, wallet unlock | Core only | Never requested by this site |
+| Challenge | Browser-generated, 192 random bits, single use, five minutes | User and their signing wallet |
+| Verified address | Memory for one tab until logout, network change, reload or idle expiry | Selected public node when fetching wallet data |
+| Balance, history, receipts | Direct read queries, memory only | Public node can correlate IP and query, and can omit entries |
+| Asset directory | Dated public registry sample in source, live prefix results on demand | Search prefix sent only on a chain search |
+| Offer link | Raw signed partial after the URL fragment marker | Clipboard, history, link recipient and any software able to read the URL |
+| Public listing | Optional ephemeral Nostr event, repeated while announcing | Relays, listeners and anyone they share with |
+| Spend | Signed externally, optionally submitted to a public node | Network and public ledger |
+| Site load | Request for static documents and assets | Hosting provider and network infrastructure can process standard request metadata |
+
+The initial page checks the chain tip directly. An offer URL uses `/#offer=main.<hex>` or `/#offer=test.<hex>`. Browsers exclude the fragment from HTTP requests. The app removes it from the visible URL and waits for explicit inspection. Anyone may copy an offer and no protocol-level deadline exists. Direct delivery is independent of relay availability. Use a protected channel to limit initial disclosure.
+
+## Sign-in and signing
+
+The challenge includes the site origin, network, address, nonce, purpose and expiry. Core signs the exact string. Verification double-hashes the compact-size-prefixed Core message magic and UTF-8 text, recovers the secp256k1 key from the 65-byte compact signature, derives the correct Base58Check P2PKH address, and consumes the challenge. Both compressed and uncompressed Core message signatures are supported. This is a local display and consent boundary. A modified browser can bypass its own UI. Spend authority always comes from a valid transaction signature.
+
+The user copies an independently decodable transaction to Core. No browser extension, injected provider or remote signing RPC is required. The wallet UI uses a single address. No account-wide discovery, xpub, key export or arbitrary RPC input is present.
+
+## Offer construction and validation
+
+1. Fetch EVR and asset outputs using the address index. Preserve amounts as integers with eight decimal places and reject excess precision. Each offered lot is one confirmed asset outpoint.
+2. Request the current output with mempool spends included. Fetch and hash the parent bytes, match the index, compare the exact locking script and verify its owner, asset tag, quantity and zero EVR value. Check the network and chain time before signing. A parent hash alone cannot prove inclusion or current spendability.
+3. Build a version 2, locktime 0 transaction. Input 0 spends that exact lot and output 0 pays the seller the agreed EVR. Core signs with `SINGLE|ANYONECANPAY` (0x83). The app restricts the maker to this one-input, one-output shape. A wrong flag, missing output, changed recipient, different network or changed price fails verification.
+4. A recipient imports only the signed hex. The browser derives terms from the original output and signed payment. A relay cannot choose a display quantity or address. Full transaction verification includes DER signature checks against the actual previous scripts.
+5. The buyer adds confirmed EVR inputs, buyer change if large enough and one asset transfer for the entire quantity. The maker pair stays at position zero. Buyer signatures use `ALL` (0x01). The browser checks identical unsigned structure, the unchanged maker signature, every input signature and the locally calculated transaction ID.
+6. The user may broadcast through Core or explicitly submit the final bytes through the public proxy. Check current outputs again before the browser submits. A returned ID must match the local ID. A receipt queries confirmation count. Core and network consensus resolve conflicting spends, including cancellation and simultaneous fills.
+
+Amounts are bigint in transaction code. The fee estimate allows 140 bytes per unsigned legacy input and a change output at 1,050 atomic units per byte, capped at 0.05 EVR. Change below 1,000 atomic units becomes fee. Funding uses up to 16 large EVR outputs at the same address. The size estimate and cap can reject valid wallet combinations. No proceeds, platform fee or change are routed to Manticore.
+
+## Discovery
+
+The optional feed uses WSS to relay.damus.io and nos.lol. A disposable, tab-local Schnorr key authenticates transport messages only. The app uses ephemeral kind 24318 with a network-specific `t` tag, a requested 120-second expiration, signed partial hex as content and a 45-second refresh. These are application conventions. They do not extend or limit the validity of the Core signature.
+
+The receiver caps frame length, checks timestamp, network, event hash and BIP340 signature, constrains verification frequency and separately looks up and validates the sale. The tab caps its offer list at 40 entries. Peers or operators can censor, replay, archive or flood announcements. An acknowledgment indicates relay acceptance only. Stopping publication leaves any copied partial valid. No global completeness or exclusivity guarantee exists.
+
+## Failure modes
+
+| Situation | Expected handling |
+| --- | --- |
+| RPC unavailable, mismatched chain or stale tip | Keep the public sample accessible, stop affected wallet operations, retry with a synced node |
+| Missing parent, incorrect script, mismatched signed fields | Reject the order or signing response |
+| Address indexed but a spend is pending | Mempool-aware output checks block preparation when the node sees the spend |
+| Broadcast response lost | Retain the locally computed ID and check Core before retrying |
+| Competing fills or reclamation | Only one confirmed spend can win. Check the actual transaction |
+| Relay outage | Share the direct link or QR independently |
+| Reorg or dishonest proxy | Verify confirmations with an independent synced node |
+| Compromised site or browser | Stop signing, independently inspect possible exposure in Core and spend any still-open offered outputs if appropriate |
+
+## Evolution
+
+| Priority | Deliverable | Evidence needed before release |
+| --- | --- | --- |
+| 1 | Independent review of signing and privacy, reproducible release attestations | Third-party findings resolved and exact production bytes matched |
+| 2 | Optional local wallet integration and multiple independent read nodes | Explicit origin permission, read-method restrictions, no remote signing secrets, disagreement handling |
+| 3 | Creator tools for ticket, membership and unique asset verification | Public testnet issuance, transfer, revocation and redemption scenarios with double-use tests |
+| 4 | Toll-aware outputs, asset-for-asset exchange and richer listings | Network activation checks, version-specific fixture vectors and two-wallet settlement tests |
+| 5 | Experimental EvrLight interoperability | Documented trust boundaries, delivery failure tests and independent review before handling real funds |
+
+Roadmap items are separate from the current release. The application uses the native asset and transaction primitives available in Core. It does not implement a Lightning gateway, royalties, token gating or off-chain redemption.
+
+## Primary references
+
+- [Evrmore project and roadmap](https://evrmorecoin.org/)
+- [Core at the tested revision](https://github.com/EvrmoreOrg/Evrmore/tree/0a7ba5aed4f322eaa54af2a11a7658ce6e4ab41b) including chainparams.cpp, validation.cpp, script/interpreter.cpp, assets/assets.cpp, rpc/rawtransaction.cpp and rpc/misc.cpp under src
+- [Public RPC proxy](https://github.com/EvrmoreOrg/evrmore-rpc-proxy/tree/24aa21138c04b6478ad19fb16efad107adfb5e8b)
+- [Nostr event and relay protocol](https://github.com/nostr-protocol/nips/blob/master/01.md) and [expiration tags](https://github.com/nostr-protocol/nips/blob/master/40.md)
+- [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)

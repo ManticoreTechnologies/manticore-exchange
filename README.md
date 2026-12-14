@@ -1,30 +1,58 @@
-# React + TypeScript + Vite
+# Manticore Asset Exchange
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+[Open the exchange](https://manticore-asset-exchange.pages.dev/) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Verify a build](docs/verification.md)
 
-Currently, two official plugins are available:
+A lightweight browser companion to [Evrmore Core](https://evrmorecoin.org/). Explore named assets, inspect one wallet address and trade an exact asset lot for EVR. A buyer and seller settle in one native transaction. Manticore operates the static interface and maintains this source under the [MIT license](LICENSE).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+**Public beta.** Use Testnet to rehearse. No independent audit or public-chain settlement is claimed. The tests exercise a real, isolated Core node. A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
 
-## Expanding the ESLint configuration
+## First trade
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+1. Sync Core. Choose Testnet in the site and the corresponding network in Core. Use a receiving address with confirmed funds. The buyer needs EVR for the purchase and network fee.
+2. Select **Sign in**. Copy the entire challenge to **File → Sign message** in Core and return the signature. Reloading ends the session. An address proves control of one key, without revealing the rest of the wallet.
+3. Select **Create offer**, choose an asset output and set its total price. To split a lot, send part to yourself and wait for confirmation. Compare the decoded inputs, destinations, amount and fee with your own wallet before signing.
+4. Keep a copy of the offer link. Give it directly to a buyer or opt into an announcement to public peers. The link is transferable. Closing the tab or disconnecting does not cancel the sale.
+5. A buyer opens the offer, verifies its details, signs the finished transaction in Core and chooses whether to broadcast. Verify confirmations independently in Core. A timeout after broadcast leaves the result uncertain.
+6. To cancel, sign in with the original address and reopen the link. Choose **Cancel by reclaiming this output**, verify and sign the transfer back to the same address. A competing fill can clear first. Check which spend confirmed.
 
-- Configure the top-level `parserOptions` property like this:
+The wallet view includes balances, receive QR, EVR and asset sends, transaction history and receipts. Native named assets can represent tickets, memberships, collectibles and other rights. A name alone offers no assurance about an issuer, redemption or value.
 
-```js
-export default {
-  // other rules...
-  parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-  },
-}
+## What runs where
+
+| Component | Responsibility |
+| --- | --- |
+| Browser tab | Verify signed messages and transactions, construct payments, search, show offers and hold temporary state |
+| Evrmore Core | Hold wallet keys, sign and independently inspect transactions |
+| Evrmore public nodes | Answer chain queries and optionally broadcast signed transactions |
+| Optional Nostr relays | Forward signed sale announcements to online peers |
+| Cloudflare Pages | Serve static files, fonts and integrity manifests |
+| Manticore Technologies | Maintain and review source, publish releases and document risks |
+
+No application accounts, backend order book, analytics, cookies, browser databases, saved signatures or wallet service. Cloudflare can process network metadata. Public nodes can observe address queries and broadcasts. Public relays can retain announcements. Transactions are public on chain. See [data flows and trust boundaries](docs/architecture.md).
+
+## Scope
+
+- Current evergreen browsers with HTTPS, Web Crypto randomness, BigInt and native dialogs. Signatures can be copied between devices. Full signing requires access to Core.
+- Standard P2PKH addresses, ordinary root assets, subassets and compatible unique names. No restricted, qualifier, owner or toll-bearing offers. Unsupported classes need a compatible wallet.
+- Fixed-price asset-for-EVR sales, one output per lot, no exchange fee, no automatic expiry. One public announcement per tab. Peer discovery is best effort.
+- A dated directory sample comes from mainnet registry data. Search uses the public node, up to 40 results per prefix. Directory entries are independent of offer availability.
+- No portfolio valuation, private buyer restrictions, account recovery, fiat service, escrow, automated exchange, smart contract or off-chain balance.
+
+## Run locally
+
+Use Node 24 with npm and Python 3 for the preview server.
+
+```sh
+git clone --single-branch --branch asset-exchange https://github.com/ManticoreTechnologies/manticore-exchange.git
+cd manticore-exchange
+npm ci --ignore-scripts
+npm test
+npm run build
+npm run preview
 ```
 
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+Open [localhost](http://127.0.0.1:4173/). The preview server is local only and does not process Cloudflare headers. Use the network selector before entering an address. No private environment variables are required. See the [verification guide](docs/verification.md) for full-node and browser scenarios.
+
+## Maintenance
+
+The release branch is `asset-exchange`. Earlier branches are historical work and do not supply the deployed app. Manticore Technologies maintains this branch. See [contributing](CONTRIBUTING.md) for technical review expectations. The software is MIT licensed. Third-party notices ship at [NOTICE.txt](https://manticore-asset-exchange.pages.dev/NOTICE.txt). The Manticore name and logo identify the official interface. The software license does not grant trademark rights.
