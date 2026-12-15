@@ -1,8 +1,22 @@
 import { build } from 'esbuild'
 import { cpSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { brotliDecompressSync } from 'node:zlib'
 rmSync('dist', { recursive: true, force: true })
 cpSync('public', 'dist', { recursive: true })
+const registries = {}
+for (const net of ['main', 'test']) {
+  const raw = brotliDecompressSync(readFileSync('registry/' + net + '.json.br'))
+  const data = JSON.parse(raw)
+  if (
+    data.net !== net ||
+    !data.rows.length ||
+    new Set(data.rows.map((a) => a[0])).size !== data.rows.length
+  )
+    throw Error('Invalid registry for ' + net)
+  registries[net] = 'sha256-' + createHash('sha256').update(raw).digest('base64')
+  writeFileSync('dist/registry.' + net + '.json', raw)
+}
 cpSync(
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   'dist/inter.woff2',
@@ -22,7 +36,7 @@ await build({
   entryPoints: ['src/app.tsx'],
   outfile: 'dist/app.js',
   format: 'iife',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __REGISTRIES__: JSON.stringify(registries) },
 })
 await build({
   ...options,

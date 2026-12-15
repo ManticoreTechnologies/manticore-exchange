@@ -1,3 +1,4 @@
+import { link } from './explorer.ts'
 import { useEffect, useState } from 'preact/hooks'
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-preact'
 import {
@@ -642,6 +643,7 @@ export function Receipt({ app, id }: Props & { id: string }) {
   return (
     <>
       <CopyBox label="Transaction ID" value={id} />
+      <a href={link(app.net, 'tx', id)}>View in explorer</a>
       <Pair label="Confirmations">{n ?? 'Unknown'}</Pair>
       <p>
         {n
@@ -693,7 +695,7 @@ export function Content({ app, d }: Props & { d: Dialog }) {
             </Button>
           ))}
           <p class="fine">
-            Use Testnet to practice without real funds. This release supports standard assets only.
+            Use Testnet to practice without real funds. Trading supports standard assets only.
           </p>
         </>
       )

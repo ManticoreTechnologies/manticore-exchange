@@ -29,12 +29,23 @@ The hosted application has no server functions, service worker, storage bindings
 | Verified address | Memory for one tab until logout, network change, reload or idle expiry | Selected public node when fetching wallet data |
 | Balance, history, receipts | Direct read queries, memory only | Public node can correlate IP and query, and can omit entries |
 | Asset directory | Dated public registry sample in source, live prefix results on demand | Search prefix sent only on a chain search |
+| Explorer registry | One integrity-checked snapshot per selected network, local filters and CSV generation | Static host sees the snapshot request. Checking for new names asks the node for the full list |
+| Explorer records | Address, asset, block, transaction and optional spend lookups | Public nodes see queries. Record links use URL fragments, which may remain in browser history |
+| External metadata | A plain reference and an optional link for recognized IPFS hashes | Opening the link contacts an independent gateway. The site never embeds or executes token content |
 | Offer link | Raw signed partial after the URL fragment marker | Clipboard, history, link recipient and any software able to read the URL |
 | Public listing | Optional ephemeral Nostr event, repeated while announcing | Relays, listeners and anyone they share with |
 | Spend | Signed externally, optionally submitted to a public node | Network and public ledger |
 | Site load | Request for static documents and assets | Hosting provider and network infrastructure can process standard request metadata |
 
 The initial page checks the chain tip directly. An offer URL uses `/#offer=main.<hex>` or `/#offer=test.<hex>`. Browsers exclude the fragment from HTTP requests. The app removes it from the visible URL and waits for explicit inspection. Anyone may copy an offer and no protocol-level deadline exists. Direct delivery is independent of relay availability. Use a protected channel to limit initial disclosure.
+
+## Explorer boundaries
+
+The explorer uses a read-only set of RPC methods. Each request has a response size limit and timeout. Navigating away aborts outstanding lookups. A record refresh fetches the data again. Pages independently report missing issuer, holder and transaction data. A missing record cannot authorize a payment or fill an offer. A sell action enters the existing Core workflow with only an asset name.
+
+The build decompresses two checked-in public registries and pins each file's SHA-256 digest in the application. The browser loads the selected registry on demand. Rows contain only the name, supply, precision, reported height and property flags. No wallet state or holder lists are bundled. The generator checks network, genesis, anchor hash and name coverage. The node can advance during enumeration. The starting block is an anchor for the scan. It cannot prove historical state at that block.
+
+Missing block hashes are resolved by height. For a known incorrect height, the explorer checks the replacement block for a matching creation output and transaction ID. The release notes include all corrections. Transaction views recompute the ID from the raw bytes, compare input references and output scripts, and check common address and asset encodings. Transfer tracing walks spend pointers in small batches and requires each transaction to reference its predecessor. The index supplies the pointers, confirmations and input values. Missing branches, independent reissues, pruned history or stale data can leave gaps. Core remains the independent verification path.
 
 ## Sign-in and signing
 

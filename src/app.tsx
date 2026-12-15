@@ -2,6 +2,8 @@ import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ArrowUpRight, ChevronDown, CodeXml, Wallet } from 'lucide-preact'
 import { Market, WalletPage, AssetInfo } from './Market.tsx'
+import { Explorer } from './Explorer.tsx'
+import { explorerNet, home } from './explorer.ts'
 import { Content } from './trade.tsx'
 import { balances, tip, type Net, type Tip } from './network.ts'
 import { ref, type Coin, type Sale } from './evr.ts'
@@ -23,14 +25,22 @@ const titles = {
   receipt: 'Transaction status',
 }
 const fragment = location.hash.startsWith('#offer=') ? location.hash.slice(0, 1600) : ''
-const testnet = location.hash === '#testnet' || fragment.startsWith('#offer=test.')
+const initialExplorer = explorerNet(location.hash)
+const testnet =
+  location.hash === '#testnet' || fragment.startsWith('#offer=test.') || initialExplorer === 'test'
 function rememberNetwork(net: Net) {
   history.replaceState(null, '', location.pathname + (net === 'test' ? '#testnet' : ''))
 }
-if (location.hash || location.search) rememberNetwork(testnet ? 'test' : 'main')
+if (!initialExplorer && (location.hash || location.search))
+  rememberNetwork(testnet ? 'test' : 'main')
+else if (initialExplorer && location.search)
+  history.replaceState(null, '', location.pathname + location.hash)
 function App() {
   const [net, network] = useState<Net>(testnet ? 'test' : 'main')
-  const [view, page] = useState<'market' | 'wallet'>('market')
+  const [view, page] = useState<'market' | 'wallet' | 'explorer'>(
+    initialExplorer ? 'explorer' : 'market',
+  )
+  const [hash, setHash] = useState(location.hash)
   const [dialog, setDialog] = useState<Dialog | null>(
     fragment ? { type: 'import', initial: fragment } : null,
   )
@@ -57,9 +67,28 @@ function App() {
     }
   }
   function navigate(v: 'market' | 'wallet') {
+    if (explorerNet(location.hash))
+      history.pushState(null, '', location.pathname + (net === 'test' ? '#testnet' : ''))
     page(v)
     window.scrollTo(0, 0)
   }
+  useEffect(() => {
+    function change() {
+      const h = location.hash
+      const next = explorerNet(h)
+      if (h.startsWith('#offer=') || (next || (h === '#testnet' ? 'test' : 'main')) !== net) {
+        location.reload()
+        return
+      }
+      epoch.current++
+      setDialog(null)
+      setHash(h)
+      page(next ? 'explorer' : 'market')
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [net])
   function save(s: Sale, ttl = Infinity) {
     setOffers((old) =>
       [
@@ -220,11 +249,17 @@ function App() {
         return
       }
       clear()
-      rememberNetwork(n)
       network(n)
       headSet(undefined)
       isOffline(false)
-      navigate('market')
+      if (view === 'explorer') {
+        history.replaceState(null, '', location.pathname + home(n))
+        setHash(home(n))
+        window.scrollTo(0, 0)
+      } else {
+        rememberNetwork(n)
+        navigate('market')
+      }
     },
     connect,
     joined: !!channel,
@@ -271,6 +306,15 @@ function App() {
             <button class={view === 'market' ? 'selected' : ''} onClick={() => navigate('market')}>
               Marketplace
             </button>
+            <button
+              class={view === 'explorer' ? 'selected' : ''}
+              onClick={() => {
+                location.hash = home(net)
+                window.scrollTo(0, 0)
+              }}
+            >
+              Explorer
+            </button>
             <button class={view === 'wallet' ? 'selected' : ''} onClick={() => navigate('wallet')}>
               My wallet
             </button>
@@ -300,6 +344,15 @@ function App() {
       <main>
         {view === 'market' ? (
           <Market app={app} tip={head} offline={offline} retry={() => reload((v) => v + 1)} />
+        ) : view === 'explorer' ? (
+          <Explorer
+            key={net}
+            app={app}
+            hash={hash}
+            tip={head}
+            offline={offline}
+            retry={() => reload((v) => v + 1)}
+          />
         ) : (
           <WalletPage app={app} />
         )}

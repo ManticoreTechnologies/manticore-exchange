@@ -32,9 +32,10 @@ import {
   type AppState,
 } from './ui.tsx'
 import { Globe } from './Globe.tsx'
+import { assetLink, home, kind, link, registryHeight } from './explorer.ts'
 
 type Props = { app: AppState }
-const type = (a: string) => (a.includes('#') ? 'Unique' : a.includes('/') ? 'Subasset' : 'Root')
+const type = kind
 export function AssetInfo({ app, asset }: Props & { asset: Asset }) {
   const [live, set] = useState<Asset>()
   const { busy, run, error } = useTask()
@@ -51,9 +52,12 @@ export function AssetInfo({ app, asset }: Props & { asset: Asset }) {
         <Pair label="Supply">{pretty(a.amount)}</Pair>
         <Pair label="Decimal places">{a.units}</Pair>
         <Pair label="Reissuable">{a.reissuable ? 'Yes' : 'No'}</Pair>
-        {!!asset.block_height && <Pair label="Issue block">{pretty(asset.block_height)}</Pair>}
+        {!!asset.block_height && <Pair label="Registry block">{pretty(asset.block_height)}</Pair>}
       </div>
       {a.ipfs_hash && <CopyBox label="Metadata reference" value={a.ipfs_hash} />}
+      <a href={assetLink(app.net, a.name)}>
+        Explore holders and issuance <ArrowRight size={15} />
+      </a>
       <p class="fine">
         {live
           ? 'Checked with the public node.'
@@ -107,11 +111,15 @@ function Directory({ app }: Props) {
     .split('#')
     .map((v, i) => (i ? v : v.toUpperCase()))
     .join('#')
-  const list =
+  const list = (
     remote ??
     (app.net === 'main' ? catalog : testCatalog).filter((a) =>
       a.name.toUpperCase().includes(name.toUpperCase()),
     )
+  ).map((a) => ({
+    ...a,
+    block_height: a.block_height && registryHeight(app.net, a.name, a.block_height),
+  }))
   const sorted = !sort
     ? list
     : [...list].sort(
@@ -149,7 +157,12 @@ function Directory({ app }: Props) {
   return (
     <section class="panel directory">
       <div class="directoryhead">
-        <h2>Asset directory</h2>
+        <div>
+          <h2>Asset directory</h2>
+          <a href={home(app.net)}>
+            Full explorer <ArrowRight size={14} />
+          </a>
+        </div>
         <div class="search">
           <Search size={17} />
           <input
@@ -196,7 +209,7 @@ function Directory({ app }: Props) {
         <div>Type</div>
         <div>{field('amount', 'Supply')}</div>
         <div>Decimals</div>
-        <div>{field('block_height', 'Issue block')}</div>
+        <div>{field('block_height', 'Registry block')}</div>
         <div />
       </div>
       {sorted.slice(page * 7, page * 7 + 7).map((a) => (
@@ -484,6 +497,9 @@ export function WalletPage({ app }: Props) {
               <small>EVR</small>
             </div>
             <CopyBox label="Signed-in address" value={account} />
+            <a href={link(app.net, 'address', account)}>
+              Explore this address <ArrowRight size={15} />
+            </a>
             <ErrorText error={app.balanceError} />
             <div class="actions">
               <button class="button primary" onClick={() => app.act({ type: 'send' })}>
@@ -508,9 +524,11 @@ export function WalletPage({ app }: Props) {
               <div class="holding" key={ref(c)}>
                 <Token name={c.asset} />
                 <span class="clip" title={c.asset}>
-                  {c.asset}
+                  <a href={assetLink(app.net, c.asset)}>{c.asset}</a>
                   <small>
-                    {shorten(c.txid)}:{c.index}
+                    <a href={link(app.net, 'tx', c.txid)}>
+                      {shorten(c.txid)}:{c.index}
+                    </a>
                   </small>
                 </span>
                 <b>{amount(c.value, true)}</b>

@@ -254,9 +254,13 @@ export function assetData(script: string) {
 }
 // Integrity of payment inputs does not depend on values from the address index.
 // Rehash the parent, inspect its exact output and check the live UTXO separately.
-export function verifyParent(c: Coin, raw: string, net: Network) {
+export function readParent(id: string, raw: string) {
   const parent = decodeTransaction(raw, true)
-  check(txid(serialize(parent)) === c.txid, 'The node supplied a different parent transaction.')
+  check(txid(serialize(parent)) === id, 'The node supplied a different parent transaction.')
+  return parent
+}
+export function verifyParent(c: Coin, raw: string, net: Network) {
+  const parent = readParent(c.txid, raw)
   const out = parent.outputs[c.index]
   const destination = p2pkh(c.address, net)
   check(

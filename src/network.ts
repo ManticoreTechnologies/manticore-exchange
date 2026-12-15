@@ -61,9 +61,39 @@ export function decodeJSON(s: string) {
     s.replace(/("(?:satoshis|amount)"\s*:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,}])/g, '$1"$2"'),
   )
 }
-async function rpc<T>(net: Net, method: string, params: unknown[] = []): Promise<T> {
+type ReadMethod =
+  | 'listassets'
+  | 'listaddressesbyasset'
+  | 'getblock'
+  | 'getblockhash'
+  | 'getrawtransaction'
+  | 'getaddressbalance'
+  | 'getaddressdeltas'
+  | 'getaddresstxids'
+  | 'getverifierstring'
+  | 'checkglobalrestriction'
+  | 'listaddressesfortag'
+export function query<T>(
+  net: Net,
+  method: ReadMethod,
+  params: unknown[],
+  signal: AbortSignal,
+  decode: (s: string) => unknown,
+) {
+  return rpc<T>(net, method, params, signal, decode)
+}
+async function rpc<T>(
+  net: Net,
+  method: string,
+  params: unknown[] = [],
+  signal?: AbortSignal,
+  decode?: (s: string) => unknown,
+): Promise<T> {
   const ac = new AbortController(),
-    timer = setTimeout(() => ac.abort(), 16000)
+    timer = setTimeout(() => ac.abort(), signal ? 32000 : 16000)
+  const stop = () => ac.abort()
+  if (signal?.aborted) stop()
+  else signal?.addEventListener('abort', stop, { once: true })
   try {
     const response = await fetch(endpoint[net], {
       method: 'POST',
@@ -92,7 +122,7 @@ async function rpc<T>(net: Net, method: string, params: unknown[] = []): Promise
       text += decoder.decode(part.value, { stream: true })
     }
     text += decoder.decode()
-    const data = decodeJSON(text)
+    const data = decode ? (decode(text) as { result: T; error?: unknown }) : decodeJSON(text)
     check(
       !data.error && 'result' in data,
       method === 'sendrawtransaction'
@@ -105,6 +135,7 @@ async function rpc<T>(net: Net, method: string, params: unknown[] = []): Promise
       throw Error(wrongNode)
     throw e
   } finally {
+    signal?.removeEventListener('abort', stop)
     clearTimeout(timer)
   }
 }

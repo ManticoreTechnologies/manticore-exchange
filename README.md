@@ -1,10 +1,16 @@
 # Manticore Asset Exchange
 
-[Practice on Testnet](https://manticore-asset-exchange.pages.dev/#testnet) · [Open the exchange](https://manticore-asset-exchange.pages.dev/) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Verify a build](docs/verification.md)
+[Explore assets](https://manticore-asset-exchange.pages.dev/#explorer/main) · [Practice on Testnet](https://manticore-asset-exchange.pages.dev/#testnet) · [Open the exchange](https://manticore-asset-exchange.pages.dev/) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Verify a build](docs/verification.md)
 
 A lightweight browser companion to [Evrmore Core](https://evrmorecoin.org/). Explore named assets, inspect one wallet address and trade an exact asset lot for EVR. A buyer and seller settle in one native transaction. Manticore operates the static interface and maintains this source under the [MIT license](LICENSE).
 
-**[0.2.0 community beta](docs/release-0.2.0.md).** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+**[0.3.0 community beta](docs/release-0.3.0.md).** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+
+## Explore without a wallet
+
+Open the [mainnet](https://manticore-asset-exchange.pages.dev/#explorer/main) or [Testnet](https://manticore-asset-exchange.pages.dev/#explorer/test) explorer. Press `/` to search by name, address, transaction ID, block height or block hash. Use `block:123` to distinguish a height from a numbered asset and `tx:` to force a transaction lookup.
+
+Start with [MANTICORE](https://manticore-asset-exchange.pages.dev/#explorer/main/asset/MANTICORE). Follow the issue transaction, inspect the current holder, open a related asset or choose **Trace transfers**. You can filter and export registry or holder rows as CSV. The [explorer guide](docs/release-0.3.0.md) explains where the data comes from and how to check incomplete histories.
 
 ## First trade
 
@@ -35,7 +41,7 @@ No application accounts, backend order book, analytics, cookies, browser databas
 - Current evergreen browsers with HTTPS, Web Crypto randomness, BigInt and native dialogs. Signatures can be copied between devices. Full signing requires access to Core.
 - Standard P2PKH addresses, ordinary root assets, subassets and compatible unique names. No restricted, qualifier, owner or toll-bearing offers. Unsupported classes need a compatible wallet.
 - Fixed-price asset-for-EVR sales, one output per lot, no exchange fee, no automatic expiry. One public announcement per tab. Peer discovery is best effort.
-- Each network has a dated sample from its own registry. Search uses the public node, up to 40 results per prefix. Directory entries are independent of offer availability.
+- The marketplace has a small sample and a live prefix lookup limited to 40 results. Explorer searches the full release snapshot locally. Choose **Check for new assets** for names issued since the snapshot. Listing an asset in Explorer says nothing about offer availability.
 - No portfolio valuation, private buyer restrictions, account recovery, fiat service, escrow, automated exchange, smart contract or off-chain balance.
 
 ## Run locally

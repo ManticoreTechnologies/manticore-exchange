@@ -44,6 +44,24 @@ The scripts expect the operating system libraries required by Playwright. Set CH
 | Browser | Desktop seller, isolated public-offer simulation, mobile-width buyer, direct link, signed completion, dismissal before submission, missing broadcast reply, reclaim, stale link, EVR and fractional asset sends, receipt, QR, activity and no web storage or cookies |
 | Production smoke | Public documents, security policy, byte comparison and read-only chain access. No live orders or real funds are needed. |
 
+## Explorer verification
+
+The unit tests decompress both snapshots, validate every name and amount, and exercise precision, pagination, block links, history grouping, raw transaction checks and missing block hashes. With Playwright installed, run the read-only smoke test against the current build or a deployed URL. It uses public RPC data, so network outages or changes to live balances may affect the results.
+
+```sh
+python3 test/explorer.py
+python3 test/explorer.py https://manticore-asset-exchange.pages.dev/
+```
+
+The build uses the committed registry files and requires no network access after npm installation. For a new snapshot, run `node registry/update.mjs` and review the generated files and any reported missing hashes. Rerun the unit tests and build, review changes, then refresh the release manifest. Updating the snapshot changes the signed-off bytes.
+
+The following read-only commands trace anomalous records through the ownership token, check candidate transactions and print evidence without writing addresses to disk. Ambiguous inputs or unavailable history stop a trace. Compare the results with [the release table](release-0.3.0.md) and your own Core index.
+
+```sh
+node registry/trace.mjs main IMS RBHZ SATORI SAT0RINET EVRCASH/YELLOW
+node registry/trace.mjs test NEUBTRINO_DEFI
+```
+
 ## Publishing
 
 The production target is the Cloudflare Pages Direct Upload project `manticore-asset-exchange`. Deployment is deliberately separate from pushes. Only publish the build output. Keep credentials in the maintainer's authenticated Wrangler session. This deployment uses no functions, database, KV, R2, durable objects, analytics script or redirect to another wallet.
