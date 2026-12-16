@@ -13,7 +13,7 @@ diff -u docs/SHA256SUMS dist/SHA256SUMS
 node verify-release.mjs
 ```
 
-The last command fetches the public files over HTTPS and compares their decoded bytes with the **local** release manifest. It also checks the framing and referrer policy. The static HTML pins JavaScript and CSS via SHA-384 subresource integrity. Compare an independent checkout if the hosted HTML is in doubt. Only the current version on the live URL should match the current release. Historical checkouts may be compared against an immutable Pages deployment URL by passing it as the first argument.
+The last command checks the hosted manifest, the local bridge download header and the public files over HTTPS and compares their decoded bytes with the **local** release manifest. It also checks the framing and referrer policy. The static HTML pins JavaScript and CSS via SHA-384 subresource integrity. Compare an independent checkout if the hosted HTML is in doubt. Only the current version on the live URL should match the current release. Historical checkouts may be compared against an immutable Pages deployment URL by passing it as the first argument.
 
 ## Isolated settlement and browser tests
 
@@ -44,6 +44,19 @@ The scripts expect the operating system libraries required by Playwright. Set CH
 | Browser | Desktop seller, isolated public-offer simulation, mobile-width buyer, direct link, signed completion, dismissal before submission, missing broadcast reply, reclaim, stale link, EVR and fractional asset sends, receipt, QR, activity and no web storage or cookies |
 | Production smoke | Public documents, security policy, byte comparison and read-only chain access. No live orders or real funds are needed. |
 
+## Provider checks
+
+The standard test suite includes mocked provider outages, wrong chains, conflicting tips, rejected inputs, read-only policy, an HTTP loopback bridge and a simulated Core adapter. The browser suite also covers a failed balance, recovery through the index, local isolation and manual submission controls. It does not send the signed transaction in the fallback case.
+
+For an optional Worker test with a disposable local secret and no live Core connection, run these commands in the reviewed checkout after the normal build.
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts miniflare@5.20261210.0
+node test/worker.mjs
+```
+
+A live Testnet check should include opening **Network & providers**, checking the active source and comparing a known confirmed output with the same address in Core. Follow the [read-only login test](testnet.md) with disposable wallets. Independently test the loopback download on the production origin using [Local Core](providers.md). The bridge rejects preview origins by design.
+
 ## Explorer verification
 
 The unit tests decompress both snapshots, validate every name and amount, and exercise precision, pagination, block links, history grouping, raw transaction checks and missing block hashes. With Playwright installed, run the read-only smoke test against the current build or a deployed URL. It uses public RPC data, so network outages or changes to live balances may affect the results.
@@ -64,7 +77,7 @@ node registry/trace.mjs test NEUBTRINO_DEFI
 
 ## Publishing
 
-The production target is the Cloudflare Pages Direct Upload project `manticore-asset-exchange`. Deployment is deliberately separate from pushes. Only publish the build output. Keep credentials in the maintainer's authenticated Wrangler session. This deployment uses no functions, database, KV, R2, durable objects, analytics script or redirect to another wallet.
+The production target is the Cloudflare Pages Direct Upload project `manticore-asset-exchange`. Deployment is deliberately separate from pushes. Only publish the build output. Keep credentials in the maintainer's authenticated Wrangler session. The Pages deployment serves static assets only. The separately deployed Testnet Worker uses a Durable Object for transient relay traffic and an outbound connector on the index host. A static rollback does not roll back that service. Review the [provider guide](providers.md) before changing either component.
 
 ```sh
 wrangler pages deploy dist --project-name=manticore-asset-exchange --branch=asset-exchange --commit-hash="$(git rev-parse HEAD)"

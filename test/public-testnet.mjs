@@ -13,6 +13,7 @@ const env = process.env
 const mode = process.argv[2] || 'login'
 const origin = env.MAE_ORIGIN || 'https://manticore-asset-exchange.pages.dev'
 const rpc = 'https://evr-rpc-testnet.evrmorecoin.org/rpc'
+const indexURL = 'https://mae-index.manticoreassetengine.workers.dev/rpc/test'
 const genesis = '00000044bc03f8460e64bc07b080f4929b1cb96fda46b8bd806e57bfb9db82f4'
 assert(/^https:\/\/(?:[0-9a-f]{8}\.)?manticore-asset-exchange\.pages\.dev$/.test(origin))
 assert(['login', 'fill', 'cancel', 'asset', 'evr'].includes(mode))
@@ -103,7 +104,7 @@ async function open(width, link = origin + '/#testnet') {
         assert(createHash('sha256').update(body).digest('hex') === manifest.get(file))
         return await route.fulfill({ response, body })
       }
-      assert(url.href === rpc)
+      assert(url.href === rpc || url.href === indexURL)
       if (r.method() === 'OPTIONS') return await route.continue()
       assert(r.method() === 'POST')
       const { method, params } = r.postDataJSON()
@@ -123,7 +124,8 @@ async function open(width, link = origin + '/#testnet') {
       )
       if (method === 'sendrawtransaction') {
         assert(
-          mode !== 'login' &&
+          url.href === rpc &&
+            mode !== 'login' &&
             authorized &&
             params.length === 1 &&
             params[0] === authorized &&
@@ -243,7 +245,7 @@ async function send(page) {
       ) {
         console.log('PASS', mode, 'confirmed by Core at', t.height, t.blockhash)
         await clicks(page, 'Check again')
-        await page.getByText('The public node reports', { exact: false }).waitFor()
+        await page.getByText('The selected provider reports', { exact: false }).waitFor()
         assert((await page.getByLabel('Transaction ID').inputValue()) === id)
         console.log('PASS public RPC receipt')
         return

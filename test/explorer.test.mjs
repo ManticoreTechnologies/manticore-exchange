@@ -46,6 +46,23 @@ function mock(t, data) {
     assert.equal(opts.referrerPolicy, 'no-referrer')
     assert.equal(opts.redirect, 'error')
     const { method, params } = JSON.parse(opts.body)
+    if (method === 'getblockchaininfo')
+      return Response.json({
+        result: {
+          chain: 'main',
+          blocks: 900000,
+          headers: 900000,
+          mediantime: Math.floor(Date.now() / 1000),
+          bestblockhash: hash,
+        },
+      })
+    if (method === 'getblockhash' && (params[0] === 0 || params[0] === 900000))
+      return Response.json({
+        result:
+          params[0] === 0
+            ? '0000007b11d0481b2420a7c656ef76775d54ab5b29ee7ea250bc768535693b05'
+            : hash,
+      })
     assert(Object.hasOwn(data, method), method)
     const result = typeof data[method] === 'function' ? data[method](...params) : data[method]
     return new Response(JSON.stringify({ result }))

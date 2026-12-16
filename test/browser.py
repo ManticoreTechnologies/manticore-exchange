@@ -21,7 +21,7 @@ class Static(http.server.SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        for line in (ROOT / "dist/_headers").read_text().splitlines()[1:]:
+        for line in (ROOT / "dist/_headers").read_text().split("\n\n")[0].splitlines()[1:]:
             self.send_header(*line.strip().split(": ", 1))
         super().end_headers()
 
@@ -170,7 +170,7 @@ def main(data):
                 sign("buyer")
                 click("Verify signed transaction")
                 click("Broadcast on Testnet")
-                page.get_by_text("The public node reports",exact=False).wait_for()
+                page.get_by_text("The selected provider reports",exact=False).wait_for()
                 assert call("listassetbalancesbyaddress",buyer)["MAPLE"]==300
                 assert call("getaddressbalance",json.dumps({"addresses":[seller]}))["balance"]==3000000000
                 print("PASS  mobile-width buyer filled link, full settlement and receipt")
@@ -208,7 +208,7 @@ def main(data):
                 page.get_by_text("The payment may have been sent",exact=False).wait_for()
                 assert page.get_by_text("Broadcast on Testnet",exact=True).count()==0
                 click("Check transaction status")
-                page.get_by_text("The public node reports",exact=False).wait_for()
+                page.get_by_text("The selected provider reports",exact=False).wait_for()
                 click_close.click()
                 assert len(submitted)==2
                 stale=tab(390,cancel_link)
@@ -224,7 +224,7 @@ def main(data):
                     sign("buyer")
                     click("Verify signed transaction")
                     click("Broadcast on Testnet")
-                    page.get_by_text("The public node reports",exact=False).wait_for()
+                    page.get_by_text("The selected provider reports",exact=False).wait_for()
                     click_close.click()
                 assert len(submitted)==4 and len(set(submitted))==4
                 assert call("listassetbalancesbyaddress",seller)["MAPLE"]==125.25
@@ -242,6 +242,84 @@ def main(data):
                 page.get_by_text("Sign in",exact=True).wait_for()
                 assert not errors,errors
                 print("PASS  receive, activity, session cleanup and no cookies or web storage")
+                # Reproduce the failed public balance lookup, recover on the index,
+                # then switch to a disconnected local bridge. No real provider is contacted.
+                page = tab(390,origin)
+                public_calls=[]
+                index_calls=[]
+                local_calls=[]
+                connected=False
+                def unavailable(route):
+                    public_calls.append(route.request.method)
+                    route.abort()
+                def read_only(route):
+                    if route.request.method == "POST":
+                        name=route.request.post_data_json["method"]
+                        assert name != "sendrawtransaction"
+                        calls=local_calls if route.request.url.startswith("http://127.0.0.1:39751/") else index_calls
+                        calls.append(name)
+                    if connected:
+                        handler(route)
+                    else:
+                        route.abort()
+                page.route("https://evr-rpc-testnet.evrmorecoin.org/rpc",unavailable)
+                page.route("https://mae-index.manticoreassetengine.workers.dev/rpc/test",read_only)
+                click("Mainnet")
+                click("Testnet")
+                click("Sign in")
+                login("buyer",buyer)
+                page.get_by_text("Retry balance",exact=True).wait_for()
+                assert "—" in page.locator(".balance .big").inner_text()
+                connected=True
+                click("Retry balance")
+                page.locator(".balance .provider-link").filter(has_text="Manticore").wait_for()
+                assert "tEVR" in page.locator(".balance .big").inner_text()
+                assert "174.75" in page.locator(".holding").first.inner_text()
+                page.locator(".balance .provider-link").click()
+                page.get_by_text("Active",exact=True).wait_for()
+                click("Check now")
+                page.get_by_text("Active",exact=True).wait_for()
+                assert page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
+                click_close=page.get_by_label("Close",exact=True)
+                click_close.click()
+                page.locator(".balance .primary").click()
+                page.get_by_placeholder("Evrmore address").fill(seller)
+                page.get_by_placeholder("0.00").fill("1")
+                sign("buyer")
+                click("Verify signed transaction")
+                assert page.get_by_label("Use only once",exact=True).input_value().startswith("sendrawtransaction ")
+                assert not page.get_by_text("Broadcast on Testnet",exact=True).count()
+                assert len(submitted)==4
+                click_close.click()
+                print("PASS  unavailable balance, explicit retry, fallback source, exact lot and Core-only broadcast")
+                page.locator(".balance .provider-link").click()
+                click("Use Local Core only")
+                page.get_by_text("Retry balance",exact=True).wait_for()
+                before=(len(public_calls),len(index_calls))
+                page.route("http://127.0.0.1:39751/rpc/test",read_only)
+                click("Retry balance")
+                page.locator(".balance .provider-link").filter(has_text="Local Core").wait_for()
+                assert "174.75" in page.locator(".holding").first.inner_text()
+                assert (len(public_calls),len(index_calls))==before
+                assert local_calls.count("getaddressutxos")==2
+                page.unroute("http://127.0.0.1:39751/rpc/test")
+                before=(len(public_calls),len(index_calls))
+                page.get_by_text("Explore this address",exact=False).first.click()
+                page.locator(".ex-status").filter(has_text="Local Core").first.wait_for()
+                page.reload()
+                page.locator(".ex-status").filter(has_text="Local Core").first.wait_for()
+                assert (len(public_calls),len(index_calls))==before
+                page.locator(".tools .status").click()
+                click("Return to public reads")
+                page.locator(".ex-row").first.wait_for()
+                assert page.url==origin+"/#explorer/test"
+                assert not errors,errors
+                print("PASS  Local Core, disconnect, private record reload and return to public registry")
+                page.goto(origin+"/#explorer/main/asset/MANTICORE")
+                page.get_by_text("Supply at snapshot",exact=True).wait_for()
+                assert not page.get_by_text("Create sell offer",exact=True).count()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                print("PASS  offline Mainnet snapshot is labeled and has no sell action")
             except Exception:
                 print("Browser errors", errors)
                 print(page.locator("body").inner_text()[-1450:])

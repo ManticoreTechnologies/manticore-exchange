@@ -18,7 +18,9 @@ flowchart TD
     N -->|"Validated transaction"| C["Evrmore chain"]
 ```
 
-The hosted application has no server functions, service worker, storage bindings, wallet RPC connection or API keys. Anyone can build and serve the same static files. Self-hosters can change the two RPC origins in `src/network.ts` and the corresponding connect policy in `public/_headers` to their own HTTPS read and relay proxy. Do not expose wallet RPC or include wallet credentials.
+The diagram shows the public Evrmore path. The Pages build is static and contains no service worker, wallet RPC credentials or API keys. The [provider pool](../src/providers.ts) can restart a failed Testnet read on the standalone Manticore index. It can alternatively use a user-selected loopback bridge on either network. Both paths are read-only. See [providers and privacy](providers.md) for the origins and operating limits. The site never connects directly to Core's authenticated RPC interface.
+
+A balance query checks the genesis, network, header gap, median time and best hash, then reads mempool spends, EVR outputs and asset outputs from a single source. It discards partial responses on failure. Switching to another source requires agreement with a recent prior block. Incoming data still needs independent verification. Changing read mode aborts outstanding requests and discards the active provider. The browser keeps only a local-mode flag and its network in the history entry alongside the normal URL. The wallet address is never added to this flag.
 
 ## Authority and persistence
 
@@ -26,8 +28,8 @@ The hosted application has no server functions, service worker, storage bindings
 | --- | --- | --- |
 | Seed, private keys, wallet unlock | Core only | Never requested by this site |
 | Challenge | Browser-generated, 192 random bits, single use, five minutes | User and their signing wallet |
-| Verified address | Memory for one tab until logout, network change, reload or idle expiry | Selected public node when fetching wallet data |
-| Balance, history, receipts | Direct read queries, memory only | Public node can correlate IP and query, and can omit entries |
+| Verified address | Memory for one tab until logout, network change, reload or idle expiry | Selected providers when fetching wallet data, or the local bridge in local mode |
+| Balance, history, receipts | Provider queries, memory only | Public services can correlate IP and query, and can omit entries |
 | Asset directory | Dated public registry sample in source, live prefix results on demand | Search prefix sent only on a chain search |
 | Explorer registry | One integrity-checked snapshot per selected network, local filters and CSV generation | Static host sees the snapshot request. Checking for new names asks the node for the full list |
 | Explorer records | Address, asset, block, transaction and optional spend lookups | Public nodes see queries. Record links use URL fragments, which may remain in browser history |
@@ -88,7 +90,7 @@ The receiver caps frame length, checks timestamp, network, event hash and BIP340
 | Priority | Deliverable | Evidence needed before release |
 | --- | --- | --- |
 | 1 | Independent review of signing and privacy, reproducible release attestations | Third-party findings resolved and exact production bytes matched |
-| 2 | Optional local wallet integration and multiple independent read nodes | Explicit origin permission, read-method restrictions, no remote signing secrets, disagreement handling |
+| 2 | Independent indexed Mainnet availability and Testnet uptime | Validate node operations, privacy and chain agreement before enabling additional hosted routes |
 | 3 | Creator tools for ticket, membership and unique asset verification | Public testnet issuance, transfer, revocation and redemption scenarios with double-use tests |
 | 4 | Toll-aware outputs, asset-for-asset exchange and richer listings | Network activation checks, version-specific fixture vectors and two-wallet settlement tests |
 | 5 | Experimental EvrLight interoperability | Documented trust boundaries, delivery failure tests and independent review before handling real funds |

@@ -31,6 +31,10 @@ export type AppState = {
   account: string
   coins: Coin[] | null
   balanceError: string
+  balanceSource?: import('./providers.ts').Provider
+  balanceHeight?: number
+  useLocal: (v: boolean) => void
+  retryNetwork: () => void
   active: () => boolean
   open: (d: Dialog | null) => void
   login: (a: string, next?: Action) => void

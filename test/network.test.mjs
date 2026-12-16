@@ -16,6 +16,7 @@ import {
   verifyParent,
   verifySigned,
 } from '../src/evr.ts'
+import { providers } from '../src/providers.ts'
 import { balances, broadcast, checkCoins, metadata, status } from '../src/network.ts'
 
 const net = 'test',
@@ -63,16 +64,25 @@ const node = {
   getaddressmempool: [],
 }
 function setup(t, overrides = {}) {
+  providers.test.configure(false)
   const methods = []
   const data = { ...node, ...overrides }
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    assert.equal(url, 'https://evr-rpc-testnet.evrmorecoin.org/rpc')
+    assert.match(
+      url,
+      /^https:\/\/(?:evr-rpc-testnet\.evrmorecoin\.org\/rpc|mae-index\.[\w-]+\.workers\.dev\/rpc\/test)$/,
+    )
     assert.equal(opts.credentials, 'omit')
     assert.equal(opts.redirect, 'error')
     const { method, params } = JSON.parse(opts.body)
     methods.push(method)
     assert(Object.hasOwn(data, method), method)
-    const result = typeof data[method] === 'function' ? data[method](...params) : data[method]
+    const result =
+      method === 'getblockhash' && params[0] === 120 && data[method] === node.getblockhash
+        ? node.getblockchaininfo.bestblockhash
+        : typeof data[method] === 'function'
+          ? data[method](...params)
+          : data[method]
     return new Response(JSON.stringify({ result }))
   })
   return { methods, data }

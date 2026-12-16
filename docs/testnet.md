@@ -1,6 +1,6 @@
 # Reproduce the public Testnet check
 
-The [public test runner](../test/public-testnet.mjs) drives Chrome against the actual Cloudflare deployment. It checks static responses against the reviewed repository manifest before rendering, and allows the browser to query only the listed public Evrmore Testnet methods. It does not replace public RPC responses with local ones. Each party has its own Core wallet file and a fresh browser context. The runner never posts a sale to public relays.
+The [public test runner](../test/public-testnet.mjs) drives Chrome against the actual Cloudflare deployment. It checks static responses against the reviewed repository manifest before rendering, and allows the browser to query only the listed public Testnet methods on Evrmore and the read-only Manticore index. It does not replace public RPC responses with local ones. Each party has its own Core wallet file and a fresh browser context. The runner never posts a sale to public relays.
 
 **Use only disposable Testnet wallets and valueless test coins.** Full runs sign and broadcast real Testnet transactions. Testnet requests and transfers are public. Never run this with a production wallet directory. No private key, seed phrase or RPC password belongs in these commands. Never provide the browser access to wallet RPC.
 
@@ -51,6 +51,8 @@ test_wallet seller sendtoaddress "$MAE_BUYER" 60
 ```
 
 ## Run one phase at a time
+
+The automated funded phases require the public Evrmore node to be available for submission. In a read-only review the browser offers manual Core submission instead. The runner will stop before sending in that case. Do not repeat a payment without checking its transaction ID.
 
 Each phase uses the [independent local checker](review.md) and checks its proposed command against the browser before signing. Only the resulting transaction can pass the browser’s broadcast guard. The fee limit for each spend in this test is 0.01 tEVR. The runner prints the local transaction ID **before** submission. If a phase times out, check that ID in both Core wallets and inspect the current outputs before deciding how to continue. Never rerun a payment solely because a receipt is missing.
 

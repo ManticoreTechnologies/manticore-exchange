@@ -5,7 +5,9 @@ import { Market, WalletPage, AssetInfo } from './Market.tsx'
 import { Explorer } from './Explorer.tsx'
 import { explorerNet, home } from './explorer.ts'
 import { Content } from './trade.tsx'
-import { balances, tip, type Net, type Tip } from './network.ts'
+import { walletSnapshot, tip, type Net, type Tip } from './network.ts'
+import { useHealth } from './Providers.tsx'
+import { providers, type Provider } from './providers.ts'
 import { ref, type Coin, type Sale } from './evr.ts'
 import { join } from './peers.ts'
 import { Modal, netName, shorten, source, message, type AppState, type Dialog } from './ui.tsx'
@@ -20,7 +22,7 @@ const titles = {
   sale: 'Signed offer',
   guide: 'How it works',
   peers: 'Discover peer offers',
-  network: 'Select network',
+  network: 'Network & providers',
   receive: 'Receive',
   receipt: 'Transaction status',
 }
@@ -28,13 +30,20 @@ const fragment = location.hash.startsWith('#offer=') ? location.hash.slice(0, 16
 const initialExplorer = explorerNet(location.hash)
 const testnet =
   location.hash === '#testnet' || fragment.startsWith('#offer=test.') || initialExplorer === 'test'
+// Preserve only the local-read preference on a private history entry.
+// Refreshing it or visiting it via Back must not replay a lookup in public.
+const initialNet = testnet ? 'test' : 'main'
+if (history.state?.localCore === initialNet) providers[initialNet].configure(true)
+function localState(net: Net) {
+  return providers[net].local ? { localCore: net } : null
+}
 function rememberNetwork(net: Net) {
-  history.replaceState(null, '', location.pathname + (net === 'test' ? '#testnet' : ''))
+  history.replaceState(localState(net), '', location.pathname + (net === 'test' ? '#testnet' : ''))
 }
 if (!initialExplorer && (location.hash || location.search))
   rememberNetwork(testnet ? 'test' : 'main')
 else if (initialExplorer && location.search)
-  history.replaceState(null, '', location.pathname + location.hash)
+  history.replaceState(localState(initialNet), '', location.pathname + location.hash)
 function App() {
   const [net, network] = useState<Net>(testnet ? 'test' : 'main')
   const [view, page] = useState<'market' | 'wallet' | 'explorer'>(
@@ -46,6 +55,9 @@ function App() {
   )
   const [account, setAccount] = useState('')
   const [coins, setCoins] = useState<Coin[] | null>(null)
+  const pool = useHealth(net)
+  const [balanceSource, setBalanceSource] = useState<Provider>()
+  const [balanceHeight, setBalanceHeight] = useState<number>()
   const [balanceError, fail] = useState('')
   const [rev, refresh] = useState(0)
   const [retry, reload] = useState(0)
@@ -68,7 +80,7 @@ function App() {
   }
   function navigate(v: 'market' | 'wallet') {
     if (explorerNet(location.hash))
-      history.pushState(null, '', location.pathname + (net === 'test' ? '#testnet' : ''))
+      history.pushState(localState(net), '', location.pathname + (net === 'test' ? '#testnet' : ''))
     page(v)
     window.scrollTo(0, 0)
   }
@@ -76,10 +88,15 @@ function App() {
     function change() {
       const h = location.hash
       const next = explorerNet(h)
-      if (h.startsWith('#offer=') || (next || (h === '#testnet' ? 'test' : 'main')) !== net) {
+      if (
+        h.startsWith('#offer=') ||
+        (next || (h === '#testnet' ? 'test' : 'main')) !== net ||
+        (history.state?.localCore === net && !pool.local)
+      ) {
         location.reload()
         return
       }
+      if (pool.local) history.replaceState(localState(net), '')
       epoch.current++
       setDialog(null)
       setHash(h)
@@ -130,6 +147,8 @@ function App() {
     connect(false)
     setAccount('')
     setCoins(null)
+    setBalanceSource(undefined)
+    setBalanceHeight(undefined)
     fail('')
     setOffers([])
     epoch.current++
@@ -169,9 +188,10 @@ function App() {
   }, [account, channel])
   useEffect(() => {
     let valid = true
+    const controller = new AbortController()
     async function sync() {
       try {
-        const result = await tip(net)
+        const result = await tip(net, controller.signal)
         if (valid) {
           headSet(result)
           isOffline(false)
@@ -186,6 +206,7 @@ function App() {
     }, 60000)
     return () => {
       valid = false
+      controller.abort()
       clearInterval(t)
     }
   }, [net, retry])
@@ -203,16 +224,24 @@ function App() {
     if (!account) return
     let valid = true
     setCoins(null)
+    setBalanceSource(undefined)
+    setBalanceHeight(undefined)
     fail('')
-    balances(net, account)
-      .then((c) => {
-        if (valid) setCoins(c)
+    const controller = new AbortController()
+    walletSnapshot(net, account, controller.signal)
+      .then(({ coins, provider, height }) => {
+        if (valid) {
+          setCoins(coins)
+          setBalanceSource(provider)
+          setBalanceHeight(height)
+        }
       })
       .catch((e) => {
         if (valid) fail(message(e))
       })
     return () => {
       valid = false
+      controller.abort()
     }
   }, [account, net, rev])
   const app: AppState = {
@@ -220,6 +249,39 @@ function App() {
     account,
     coins,
     balanceError,
+    balanceSource,
+    balanceHeight,
+    useLocal(local) {
+      if (!active() || pool.local === local) return
+      pool.configure(local)
+      history.replaceState(localState(net), '')
+      headSet(undefined)
+      isOffline(false)
+      if (local) {
+        setCoins(null)
+        setBalanceSource(undefined)
+        setBalanceHeight(undefined)
+        fail('')
+        connect(false)
+        refresh((r) => r + 1)
+        open(null)
+      } else {
+        clear()
+        // Discard private explorer routes before returning to public RPC.
+        if (view === 'explorer') {
+          history.replaceState(null, '', location.pathname + home(net))
+          setHash(home(net))
+        }
+      }
+      reload((r) => r + 1)
+      tell(local ? 'Local Core only. Public fallback is off.' : 'Public reads enabled.')
+    },
+    retryNetwork() {
+      if (active()) {
+        reload((r) => r + 1)
+        if (account && balanceError) refresh((r) => r + 1)
+      }
+    },
     active,
     open,
     act(a) {
@@ -249,11 +311,12 @@ function App() {
         return
       }
       clear()
+      providers[net].configure(pool.local)
       network(n)
       headSet(undefined)
       isOffline(false)
       if (view === 'explorer') {
-        history.replaceState(null, '', location.pathname + home(n))
+        history.replaceState(localState(n), '', location.pathname + home(n))
         setHash(home(n))
         window.scrollTo(0, 0)
       } else {
@@ -291,6 +354,9 @@ function App() {
     const t = setTimeout(() => tell(''), 7000)
     return () => clearTimeout(t)
   }, [notice])
+  const failed = pool.health.every((row) => row.state === 'failed')
+  const unavailable = failed || (!pool.active && offline)
+  const liveTip = pool.active ? pool.last : head
   return (
     <>
       <header class="top">
@@ -321,8 +387,12 @@ function App() {
             <button onClick={() => open({ type: 'guide' })}>How it works</button>
           </nav>
           <div class="tools">
-            <button class="status" onClick={() => open({ type: 'network' })}>
-              <i class={offline ? 'dim' : head ? 'online' : ''} />
+            <button
+              class="status"
+              title="Network and provider health"
+              onClick={() => open({ type: 'network' })}
+            >
+              <i class={unavailable ? 'dim' : pool.active ? 'online' : ''} />
               {netName(net)} <ChevronDown size={14} />
             </button>
             <button
@@ -341,16 +411,22 @@ function App() {
         </div>
       )}
       {net === 'test' && <div class="banner">Testnet · No real funds</div>}
-      <main>
+      {pool.local && <div class="banner">Local Core only · Public fallback off</div>}
+      <main key={net + (pool.local ? '-local' : '-auto')}>
         {view === 'market' ? (
-          <Market app={app} tip={head} offline={offline} retry={() => reload((v) => v + 1)} />
+          <Market
+            app={app}
+            tip={liveTip}
+            offline={unavailable}
+            retry={() => reload((v) => v + 1)}
+          />
         ) : view === 'explorer' ? (
           <Explorer
             key={net}
             app={app}
             hash={hash}
-            tip={head}
-            offline={offline}
+            tip={liveTip}
+            offline={unavailable}
             retry={() => reload((v) => v + 1)}
           />
         ) : (

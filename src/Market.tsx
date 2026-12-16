@@ -31,6 +31,7 @@ import {
   useTask,
   type AppState,
 } from './ui.tsx'
+import { ProviderLink } from './Providers.tsx'
 import { Globe } from './Globe.tsx'
 import { assetLink, home, kind, link, registryHeight } from './explorer.ts'
 
@@ -60,8 +61,8 @@ export function AssetInfo({ app, asset }: Props & { asset: Asset }) {
       </a>
       <p class="fine">
         {live
-          ? 'Checked with the public node.'
-          : 'Use the public node to check the current supply.'}{' '}
+          ? 'Checked with the selected provider.'
+          : 'Use the selected provider to check the current supply.'}{' '}
         Asset names and metadata do not prove issuer identity or value.
       </p>
       <ErrorText error={error} />
@@ -243,7 +244,7 @@ function Directory({ app }: Props) {
       <div class="pages">
         <small>
           {remote
-            ? 'Evrmore RPC · up to 40 results'
+            ? 'Live lookup · up to 40 results'
             : app.net === 'main'
               ? 'Registry sample · Dec 14, 2026'
               : 'Testnet sample · Dec 14, 2026'}
@@ -404,8 +405,11 @@ export function Market({
                 {netName(app.net)}
               </span>
             </Pair>
+            <ProviderLink app={app} />
             {offline ? (
-              <p class="fine">Node unavailable. Live checks paused.</p>
+              <p class="fine">
+                Live checks paused. Open the provider settings to retry or switch sources.
+              </p>
             ) : (
               <>
                 <Pair label="Block height">{tip ? pretty(tip.blocks) : 'Checking…'}</Pair>
@@ -487,20 +491,30 @@ export function WalletPage({ app }: Props) {
                 <RefreshCw />
               </button>
             </div>
-            <div class="big">
+            <div class="big" aria-live="polite">
               {coins
                 ? amount(
                     coins.filter((c) => c.asset === 'EVR').reduce((s, c) => s + c.value, 0n),
                     true,
                   )
                 : '—'}{' '}
-              <small>EVR</small>
+              <small>{app.net === 'test' ? 'tEVR' : 'EVR'}</small>
             </div>
+            <p class="fine">
+              Only the signed-in address is shown.
+              {app.balanceHeight ? ' Checked at block ' + pretty(app.balanceHeight) + '.' : ''}
+            </p>
+            <ProviderLink app={app} balance />
             <CopyBox label="Signed-in address" value={account} />
             <a href={link(app.net, 'address', account)}>
               Explore this address <ArrowRight size={15} />
             </a>
             <ErrorText error={app.balanceError} />
+            {app.balanceError && (
+              <button class="link" onClick={app.refresh}>
+                Retry balance
+              </button>
+            )}
             <div class="actions">
               <button class="button primary" onClick={() => app.act({ type: 'send' })}>
                 <ArrowUp size={17} />

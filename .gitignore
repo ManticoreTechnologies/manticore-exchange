@@ -7,3 +7,4 @@ dist/
 *.dat
 .DS_Store
 .codex/
+__pycache__/

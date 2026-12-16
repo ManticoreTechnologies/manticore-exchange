@@ -17,7 +17,7 @@ class Static(http.server.SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        for line in (ROOT / "dist/_headers").read_text().splitlines()[1:]:
+        for line in (ROOT / "dist/_headers").read_text().split("\n\n")[0].splitlines()[1:]:
             self.send_header(*line.strip().split(": ", 1))
         super().end_headers()
 

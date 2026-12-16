@@ -1,3 +1,5 @@
+import { ProviderSettings } from './Providers.tsx'
+import { providers } from './providers.ts'
 import { link } from './explorer.ts'
 import { useEffect, useState } from 'preact/hooks'
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-preact'
@@ -83,8 +85,13 @@ export function SignIn({ app, next }: Props & { next?: Action }) {
             />
           </label>
           <p class="fine">
-            Verification happens here. After sign-in your address goes directly to the Evrmore
-            public node for balance checks. The session ends on reload or after 15 minutes idle.
+            Verification happens in this tab.{' '}
+            {providers[app.net].local
+              ? 'Balance checks use only your local bridge.'
+              : app.net === 'test'
+                ? 'Evrmore and Manticore may receive your address for balance checks.'
+                : 'Evrmore receives your address for balance checks.'}{' '}
+            The session ends on reload or after 15 minutes idle.
           </p>
           <ErrorText error={error} />
           <Button onClick={start} disabled={!address.trim()}>
@@ -296,6 +303,8 @@ export function Compose({ app, action }: Props & { action: Trade }) {
     [signed, setSigned] = useState(''),
     [ready, approve] = useState('')
   const [reviewed, review] = useState(false)
+  const [manualOnly, setManualOnly] = useState(false)
+  const useCore = manualOnly || providers[net].local || providers[net].active !== 'public'
   const [uncertain, setUncertain] = useState(false)
   const { busy, error, run, fail } = useTask()
   const prepare = () =>
@@ -317,14 +326,22 @@ export function Compose({ app, action }: Props & { action: Trade }) {
         const value = parseAmount(qty, coin ? (await metadata(net, coin.asset)).units : 8)
         p = spend(coins, account, net, { to: to.trim(), asset: coin, value })
       }
-      await checkCoins(net, p.coins)
+      const checkedBy = await checkCoins(net, p.coins)
+      setManualOnly(checkedBy !== 'public' || app.balanceSource !== 'public')
       setPlan(p)
     })
   if (!coins && !plan)
     return (
       <>
-        <p>{app.balanceError || 'Checking your address with Evrmore…'}</p>
-        {app.balanceError && <Button onClick={app.refresh}>Retry</Button>}
+        <p>{app.balanceError || 'Checking your address…'}</p>
+        {app.balanceError && (
+          <>
+            <Button onClick={app.refresh}>Retry</Button>
+            <Button secondary onClick={() => app.open({ type: 'network' })}>
+              Network &amp; providers
+            </Button>
+          </>
+        )}
       </>
     )
   if (!plan)
@@ -581,9 +598,10 @@ export function Compose({ app, action }: Props & { action: Trade }) {
           </div>
           <CopyBox value={id} label="Transaction ID" />
           <Note>
-            Broadcasting sends the signed transaction to the {netName(net)} node. A confirmed
-            payment cannot be reversed. If the result is uncertain, check this ID in Core before
-            retrying.
+            {useCore
+              ? 'This review uses a read-only connection. Submit the verified transaction once in Core.'
+              : 'Broadcasting sends this transaction to the public Evrmore node.'}{' '}
+            If the result is uncertain, check this ID in Core before retrying.
           </Note>
           <ErrorText error={error} />
           {uncertain ? (
@@ -592,29 +610,31 @@ export function Compose({ app, action }: Props & { action: Trade }) {
             </Button>
           ) : (
             <>
-              <Button
-                busy={busy}
-                onClick={() =>
-                  run(async () => {
-                    try {
-                      await broadcast(net, ready, plan, account, app.active)
-                    } catch (e) {
-                      if (e instanceof UncertainBroadcast) {
-                        setUncertain(true)
-                        app.spent(plan.coins)
+              {!useCore && (
+                <Button
+                  busy={busy}
+                  onClick={() =>
+                    run(async () => {
+                      try {
+                        await broadcast(net, ready, plan, account, app.active)
+                      } catch (e) {
+                        if (e instanceof UncertainBroadcast) {
+                          setUncertain(true)
+                          app.spent(plan.coins)
+                        }
+                        throw e
                       }
-                      throw e
-                    }
-                    app.spent(plan.coins)
-                    app.open({ type: 'receipt', id })
-                  })
-                }
-              >
-                Broadcast on {netName(net)}
-              </Button>
+                      app.spent(plan.coins)
+                      app.open({ type: 'receipt', id })
+                    })
+                  }
+                >
+                  Broadcast on {netName(net)}
+                </Button>
+              )}
               {!busy && (
-                <details>
-                  <summary>Broadcast from Core instead</summary>
+                <details open={useCore}>
+                  <summary>Broadcast from Core</summary>
                   <CopyBox value={'sendrawtransaction ' + ready} label="Use only once" />
                   <button class="link" onClick={() => app.open({ type: 'receipt', id })}>
                     Check transaction
@@ -647,7 +667,7 @@ export function Receipt({ app, id }: Props & { id: string }) {
       <Pair label="Confirmations">{n ?? 'Unknown'}</Pair>
       <p>
         {n
-          ? 'The public node reports this transaction in a block. Confirm the ID and amounts in your own Core wallet.'
+          ? 'The selected provider reports this transaction in a block. Confirm the ID and amounts in your own Core wallet.'
           : 'Wait for confirmation in Core before treating payment as final.'}
       </p>
       <ErrorText error={error} />
@@ -694,9 +714,7 @@ export function Content({ app, d }: Props & { d: Dialog }) {
               {netName(n)} {app.net === n ? ' · Current' : ''}
             </Button>
           ))}
-          <p class="fine">
-            Use Testnet to practice without real funds. Trading supports standard assets only.
-          </p>
+          <ProviderSettings app={app} />
         </>
       )
     case 'peers':
@@ -759,9 +777,10 @@ export function Content({ app, d }: Props & { d: Dialog }) {
             <summary>Privacy and verification</summary>
             <p>
               Cloudflare serves static files and can process connection metadata. No analytics,
-              cookies, user database or server-side orders. Evrmore’s public RPC sees requests,
-              addresses and broadcasts. Peer discovery is optional. Clipboard, history and public
-              ledger entries can persist.
+              cookies, user database or server-side orders. Public reads may send your address to
+              Evrmore and, on Testnet, Manticore. Local Core mode keeps RPC reads on this device.
+              Only Evrmore’s public endpoint accepts in-app broadcasts. Peer discovery is optional.
+              Clipboard, history and public ledger entries can persist.
             </p>
             <p>
               Catalog rows are public chain records. Asset names do not establish issuer identity or

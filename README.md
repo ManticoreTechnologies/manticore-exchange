@@ -4,7 +4,11 @@
 
 A lightweight browser companion to [Evrmore Core](https://evrmorecoin.org/). Explore named assets, inspect one wallet address and trade an exact asset lot for EVR. A buyer and seller settle in one native transaction. Manticore operates the static interface and maintains this source under the [MIT license](LICENSE).
 
-**[0.3.0 community beta](docs/release-0.3.0.md).** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+**[0.4.0 community beta](docs/release-0.4.0.md).** Use Testnet to rehearse. This release has not had an independent security audit. Check your proposed transaction against [your own Core node](docs/review.md). A signed offer is executable by anyone who obtains it. Never paste a recovery phrase, private key, wallet password, wallet file or RPC credentials into this application.
+
+## Checking a balance
+
+Choose the network in the top bar. **My wallet** shows confirmed outputs at the signed-in address. Select **Balance source** to see the data provider and check its connection. On Testnet, failed public reads can retry through Manticore's indexed node. Either network can use the [optional read-only Local Core bridge](docs/providers.md). A dash means the lookup is pending or unavailable. A zero is a result for that address only.
 
 ## Explore without a wallet
 
@@ -30,11 +34,13 @@ The wallet view includes balances, receive QR, EVR and asset sends, transaction 
 | Browser tab | Verify signed messages and transactions, construct payments, search, show offers and hold temporary state |
 | Evrmore Core | Hold wallet keys, sign and independently inspect transactions |
 | Evrmore public nodes | Answer chain queries and optionally broadcast signed transactions |
+| Manticore Testnet index | Relay selected public chain reads to an indexed Testnet node over an outbound connector |
+| Optional local bridge | Read a synced node on the same device through a fixed loopback port |
 | Optional Nostr relays | Forward signed sale announcements to online peers |
 | Cloudflare Pages | Serve static files, fonts and integrity manifests |
 | Manticore Technologies | Maintain and review source, publish releases and document risks |
 
-No application accounts, backend order book, analytics, cookies, browser databases, saved signatures or wallet service. Cloudflare can process network metadata. Public nodes can observe address queries and broadcasts. Public relays can retain announcements. Transactions are public on chain. See [data flows and trust boundaries](docs/architecture.md).
+No application accounts, backend order book, analytics, cookies, browser databases, saved signatures or wallet service. Cloudflare can process network metadata. Public providers can observe address queries. Only the public Evrmore endpoint receives in-app broadcasts. Read-only reviews use manual submission in Core. Public relays can retain announcements. Transactions are public on chain. See [data flows and trust boundaries](docs/architecture.md).
 
 ## Scope
 

@@ -44,6 +44,17 @@ await build({
   outfile: 'dist/style.css',
   external: ['/*.woff2'],
 })
+await build({
+  entryPoints: ['proxy/local.mjs'],
+  outfile: 'dist/mae-core.mjs',
+  platform: 'node',
+  target: 'node24',
+  format: 'esm',
+  bundle: true,
+  banner: {
+    js: '// Manticore Exchange · read-only loopback bridge. Inspect before running.\n// Usage: node mae-core.mjs test  (or main)',
+  },
+})
 const digest = (file, algo, encoding) =>
   createHash(algo)
     .update(readFileSync('dist/' + file))

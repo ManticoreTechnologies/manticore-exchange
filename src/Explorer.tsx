@@ -1001,6 +1001,10 @@ function AssetPage({ app, id, index }: { app: AppState; id: string; index: Load<
   const offers = app.offers.filter((o) => o.coin.asset === id)
   const toll = !!(d?.toll_address || (d?.toll_amount && atomic(d.toll_amount)))
   const canTrade = tradable(id) && !toll
+  const snapshot = useMemo(
+    () => (load.error ? index.data?.rows.find((row) => row.name === id) : undefined),
+    [load.error, index.data, id],
+  )
   return (
     <>
       <div class="ex-name">
@@ -1120,7 +1124,35 @@ function AssetPage({ app, id, index }: { app: AppState; id: string; index: Load<
           </aside>
         </div>
       ) : (
-        <Status load={load} what="asset details" />
+        <>
+          {snapshot && snapshot.supply !== null && (
+            <section class="panel side">
+              <h2>Registry snapshot · block {pretty(index.data!.height)}</h2>
+              <div class="ex-facts">
+                <div>
+                  <small>Supply at snapshot</small>
+                  <b>{amount(snapshot.supply, true)}</b>
+                </div>
+                <div>
+                  <small>Decimal places</small>
+                  <b>{snapshot.units}</b>
+                </div>
+                <div>
+                  <small>Reissuable</small>
+                  <b>{snapshot.flags & 1 ? 'Yes' : 'No'}</b>
+                </div>
+              </div>
+              <small>
+                Live details and holders are unavailable. This snapshot may be out of date.
+              </small>
+              <button class="link" onClick={() => app.open({ type: 'network' })}>
+                Network &amp; providers <ArrowRight size={15} />
+              </button>
+            </section>
+          )}
+          <Status load={load} what="asset details" />
+          {snapshot && <Related net={net} id={id} index={index} />}
+        </>
       )}
     </>
   )
@@ -1547,7 +1579,7 @@ export function Explorer({ app, hash, tip, offline, retry }: Props) {
         </div>
       )}
       <small class="ex-foot">
-        Registry searches run in your browser. Record lookups go to the public Evrmore node. Check
+        Registry searches run in your browser. Record lookups use your selected provider. Check
         amounts in Core before trading.
       </small>
     </div>
